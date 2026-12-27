@@ -1,0 +1,238 @@
+"""Opslag in SQLite.
+
+vermogen: gemiddeld vermogen en laadniveau per minuut, voor de daggrafiek.
+stand:    de tellerstanden aan het begin van elk kwartier. Dag-, maand- en
+          jaartotalen zijn verschillen tussen tellerstanden, dus ze blijven
+          kloppen als de NAS een tijd uit stond.
+"""
+import sqlite3
+import threading
+from datetime import datetime, timedelta
+
+TELLERS = ("afname_kwh", "levering_kwh", "gas_m3", "geladen_kwh", "ontladen_kwh", "opwek_kwh")
+NETTELLERS = TELLERS[:3]
+KWARTIER = 900
+UUR = 3600
+
+
+class Opslag:
+    def __init__(self, pad):
+        self.slot = threading.RLock()
+        self.db = sqlite3.connect(pad, check_same_thread=False)
+        self.db.executescript("""
+            PRAGMA journal_mode=WAL;
+            PRAGMA synchronous=NORMAL;
+            CREATE TABLE IF NOT EXISTS vermogen(ts INTEGER PRIMARY KEY, net_w REAL, batterij_w REAL, soc REAL);
+            CREATE TABLE IF NOT EXISTS stand(ts INTEGER PRIMARY KEY, afname_kwh REAL, levering_kwh REAL,
+                                             gas_m3 REAL, geladen_kwh REAL, ontladen_kwh REAL);
+            CREATE TABLE IF NOT EXISTS netbron(ts INTEGER PRIMARY KEY, bron TEXT);
+            CREATE TABLE IF NOT EXISTS zonbron(ts INTEGER PRIMARY KEY, bron TEXT);
+            CREATE TABLE IF NOT EXISTS zonvermogen(ts INTEGER PRIMARY KEY, zon_w REAL);
+            CREATE TABLE IF NOT EXISTS prijs(ts INTEGER PRIMARY KEY, kaal REAL);
+        """)
+        # Bestanden van vóór versie 1.4.0 hebben deze kolom nog niet.
+        if "opwek_kwh" not in [r[1] for r in self.db.execute("PRAGMA table_info(stand)")]:
+            with self.db:
+                self.db.execute("ALTER TABLE stand ADD COLUMN opwek_kwh REAL")
+
+    def sluit(self):
+        with self.slot:
+            self.db.commit()
+            self.db.close()
+
+    def bewaar(self, vermogens, standen):
+        """vermogens: [(ts, net, batterij, soc, zon)]; standen: [(ts, teller...)]."""
+        with self.slot, self.db:
+            self.db.executemany("INSERT OR REPLACE INTO vermogen VALUES(?,?,?,?)", [r[:4] for r in vermogens])
+            self.db.executemany("INSERT OR REPLACE INTO zonvermogen VALUES(?,?)",
+                                [(r[0], r[4]) for r in vermogens if len(r) > 4 and r[4] is not None])
+            # Eén rij per kwartier. Een teller die later in het kwartier alsnog
+            # binnenkomt vult alleen het lege veld; de eerste stand blijft staan.
+            for rij in standen:
+                self.db.execute("INSERT OR IGNORE INTO stand(ts) VALUES(?)", rij[:1])
+                self.db.execute(
+                    "UPDATE stand SET %s WHERE ts=?" % ",".join("%s=COALESCE(%s,?)" % (t, t) for t in TELLERS),
+                    (tuple(rij[1:]) + (None,) * len(TELLERS))[:len(TELLERS)] + (rij[0],))
+
+    def meld_netbron(self, ts, bron):
+        """Onthoud waar de nettellers vandaan komen. Tellers van twee bronnen zijn niet vergelijkbaar."""
+        self._meld_bron("netbron", ts, bron)
+
+    def meld_zonbron(self, ts, bron):
+        self._meld_bron("zonbron", ts, bron)
+
+    def _meld_bron(self, tabel, ts, bron):
+        with self.slot, self.db:
+            vorige = self.db.execute("SELECT bron FROM %s ORDER BY ts DESC LIMIT 1" % tabel).fetchone()
+            if vorige is None or vorige[0] != bron:
+                self.db.execute("INSERT OR REPLACE INTO %s VALUES(?,?)" % tabel, (int(ts), bron))
+
+    def _wissels(self, tabel):
+        with self.slot:
+            return [r[0] for r in self.db.execute("SELECT ts FROM %s ORDER BY ts LIMIT -1 OFFSET 1" % tabel)]
+
+    def eerste_dag(self):
+        with self.slot:
+            ts = self.db.execute("SELECT min(ts) FROM stand").fetchone()[0]
+        return datetime.fromtimestamp(ts).strftime("%Y-%m-%d") if ts else None
+
+    def verloop(self, dag, stap=300):
+        """Vermogen en laadniveau van één dag, gemiddeld per 'stap' seconden."""
+        van, tot = grenzen("dag", dag)[0], grenzen("dag", dag)[-1]
+        with self.slot:
+            rijen = self.db.execute(
+                "SELECT ts/?*?, avg(net_w), avg(batterij_w), avg(soc), avg(zon_w) FROM vermogen LEFT JOIN zonvermogen USING(ts) "
+                "WHERE ts>=? AND ts<? GROUP BY 1 ORDER BY 1", (stap, stap, van, tot)).fetchall()
+        return {"van": van, "tot": tot, "stap": stap,
+                "punten": [[r[0]] + [None if x is None else round(x) for x in r[1:]] for r in rijen]}
+
+    def totalen(self, soort, dag, laatste=None):
+        """Verbruik per vakje (uur, dag of maand) plus het totaal over de periode.
+
+        laatste: optioneel (ts, {teller: stand}) met de actuele standen, zodat
+        vandaag tot op dit moment meetelt.
+        """
+        randen = grenzen(soort, dag)
+        van, tot = randen[0], randen[-1]
+        blok = KWARTIER if soort == "dag" else UUR
+        uit, onderbroken = self._tel(randen, blok, laatste)
+        # Huisverbruik klopt alleen over de tijd dat ook de zonnepanelen zijn gemeten.
+        with self.slot:
+            zon_vanaf = self.db.execute("SELECT min(ts) FROM stand WHERE opwek_kwh IS NOT NULL").fetchone()[0]
+            accu = self.db.execute("SELECT 1 FROM stand WHERE geladen_kwh IS NOT NULL LIMIT 1").fetchone() is not None
+        samen = []
+        if zon_vanaf is not None and zon_vanaf < tot:
+            samen = uit if zon_vanaf <= van else self._tel([max(r, zon_vanaf) for r in randen], blok, laatste)[0]
+        huis = [_huis(w, accu) for w in samen] or [None] * len(uit)
+        vakjes = []
+        for i, waarden in enumerate(uit):
+            rij = {"ts": randen[i], "geschat": onderbroken[i], "huis_kwh": None if huis[i] is None else round(max(0, huis[i]), 3)}
+            rij.update({t: None if v is None else round(v, 3) for t, v in waarden.items()})
+            vakjes.append(rij)
+        som = {t: _som([w[t] for w in uit]) for t in TELLERS}
+        som["huis_kwh"] = _som(huis)
+        opwek, levering = _som([w["opwek_kwh"] for w in samen]), _som([w["levering_kwh"] for w in samen])
+        som["zelf_kwh"] = None if opwek is None or levering is None else round(max(0, opwek - levering), 3)
+        som["zelf_pct"] = round(som["zelf_kwh"] / opwek * 100) if opwek and som["zelf_kwh"] is not None else None
+        return {"soort": soort, "van": van, "tot": tot, "vakjes": vakjes, "totaal": som,
+                "zon_vanaf": zon_vanaf if zon_vanaf is not None and van < zon_vanaf < tot else None}
+
+    def bewaar_prijzen(self, uren):
+        with self.slot, self.db:
+            self.db.executemany("INSERT OR REPLACE INTO prijs VALUES(?,?)", uren.items())
+
+    def prijzen(self, van, tot):
+        """{begin van het uur: kale prijs} van 'van' tot 'tot'."""
+        with self.slot:
+            return dict(self.db.execute("SELECT ts, kaal FROM prijs WHERE ts>=? AND ts<? ORDER BY ts", (van, tot)).fetchall())
+
+    def net_met_prijs(self, van, tot, laatste):
+        """Stroom van en naar het net per uur: ([(begin van het uur, afname, teruglevering, kale prijs)], of er uren zonder prijs waren)."""
+        bekend = self.prijzen(van, tot)
+        uren = list(range(van, tot, UUR)) + [tot]
+        net = self._tel(uren, KWARTIER, laatste, ("afname_kwh", "levering_kwh"))[0]
+        gemeten = [(ts, w["afname_kwh"], w["levering_kwh"] or 0) for ts, w in zip(uren, net) if w["afname_kwh"] is not None]
+        return ([(ts, af, terug, bekend[ts]) for ts, af, terug in gemeten if ts in bekend],
+                any(af + terug > 0 and ts not in bekend for ts, af, terug in gemeten))
+
+    def batterij_met_prijs(self, van, tot, laatste):
+        """Per uur waarin de batterij is gemeten: (begin van het uur, geladen, ontladen, afname, teruglevering, kale prijs of None)."""
+        bekend = self.prijzen(van, tot)
+        uren = list(range(van, tot, UUR)) + [tot]
+        tellers = ("geladen_kwh", "ontladen_kwh", "afname_kwh", "levering_kwh")
+        return [(ts,) + tuple(w[t] or 0 for t in tellers) + (bekend.get(ts),)
+                for ts, w in zip(uren, self._tel(uren, KWARTIER, laatste, tellers)[0]) if w["geladen_kwh"] is not None]
+
+    def prijsstand(self, tot):
+        """(eerste uur met een prijs, aantal prijzen vóór 'tot')"""
+        with self.slot:
+            return self.db.execute("SELECT min(ts), count(*) FROM prijs WHERE ts<?", (tot,)).fetchone()
+
+    def eerste_batterijstand(self):
+        with self.slot:
+            return self.db.execute("SELECT min(ts) FROM stand WHERE geladen_kwh IS NOT NULL").fetchone()[0]
+
+    def _tel(self, randen, blok, laatste, tellers=TELLERS):
+        """Verschil per teller per vakje, plus per vakje of de verdeling een schatting is."""
+        van, tot = randen[0], randen[-1]
+        uit = [dict.fromkeys(tellers) for _ in randen[:-1]]
+        onderbroken = [False] * len(uit)
+        wissels = dict.fromkeys(NETTELLERS, self._wissels("netbron"))
+        wissels["opwek_kwh"] = self._wissels("zonbron")
+        for teller in tellers:
+            with self.slot:
+                # Per blok de eerste stand, plus de laatste vóór en de eerste na de periode.
+                rijen = self.db.execute(
+                    "SELECT min(ts), {t} FROM stand WHERE ts>=? AND ts<=? AND {t} IS NOT NULL "
+                    "GROUP BY ts/{b} ORDER BY 1".format(t=teller, b=blok), (van, tot)).fetchall()
+                voor = self.db.execute(
+                    "SELECT ts, {t} FROM stand WHERE ts<? AND {t} IS NOT NULL ORDER BY ts DESC LIMIT 1".format(t=teller),
+                    (van,)).fetchall()
+                na = self.db.execute(
+                    "SELECT ts, {t} FROM stand WHERE ts>? AND {t} IS NOT NULL ORDER BY ts LIMIT 1".format(t=teller),
+                    (tot,)).fetchall()
+            rijen = voor + rijen + na
+            if laatste and laatste[1].get(teller) is not None and (not rijen or laatste[0] > rijen[-1][0]):
+                rijen.append((laatste[0], laatste[1][teller]))
+            self._verdeel(rijen, randen, teller, uit, onderbroken, wissels.get(teller, []))
+        return uit, onderbroken
+
+    @staticmethod
+    def _verdeel(rijen, randen, teller, uit, onderbroken, wissels):
+        """Verdeel elk verschil tussen twee standen naar rato van tijd over de vakjes."""
+        i = 0
+        for (t0, v0), (t1, v1) in zip(rijen, rijen[1:]):
+            verschil = v1 - v0
+            # Teller teruggezet, meter vervangen of andere bron
+            if verschil < 0 or any(t0 <= w < t1 for w in wissels):
+                continue
+            while i < len(uit) and randen[i + 1] <= t0:
+                i += 1
+            j = i
+            while j < len(uit) and randen[j] < t1:
+                overlap = min(t1, randen[j + 1]) - max(t0, randen[j])
+                if overlap > 0:
+                    uit[j][teller] = (uit[j][teller] or 0) + verschil * overlap / (t1 - t0)
+                    # Een gat over een vakgrens heen: de verdeling is dan een schatting.
+                    if t1 - t0 > 2 * UUR and verschil > 0 and (t0 < randen[j] or t1 > randen[j + 1]):
+                        onderbroken[j] = True
+                j += 1
+
+
+def _som(waarden):
+    delen = [w for w in waarden if w is not None]
+    return round(sum(delen), 3) if delen else None
+
+
+def _huis(w, accu):
+    """Alles wat het huis in ging, min wat er weer uit ging."""
+    nodig = ["afname_kwh", "levering_kwh", "opwek_kwh"] + (["geladen_kwh", "ontladen_kwh"] if accu else [])
+    if any(w[t] is None for t in nodig):
+        return None
+    return w["afname_kwh"] - w["levering_kwh"] + w["opwek_kwh"] + (w["ontladen_kwh"] or 0) - (w["geladen_kwh"] or 0)
+
+
+def grenzen(soort, dag):
+    """Lokale tijdgrenzen (Unix-tijd) van de vakjes; houdt rekening met zomertijd."""
+    d = datetime.strptime(dag, "%Y-%m-%d")
+    if soort == "dag":
+        van, tot = _ts(d), _ts(d + timedelta(days=1))
+        return list(range(van, tot, UUR)) + [tot]
+    if soort == "week":
+        d -= timedelta(days=d.weekday())
+        return [_ts(d + timedelta(days=n)) for n in range(8)]
+    if soort == "maand":
+        d = d.replace(day=1)
+        eind = _volgende_maand(d)
+        return [_ts(d + timedelta(days=n)) for n in range((eind - d).days + 1)]
+    if soort == "jaar":
+        return [_ts(datetime(d.year, m, 1)) for m in range(1, 13)] + [_ts(datetime(d.year + 1, 1, 1))]
+    raise ValueError("onbekende periode")
+
+
+def _volgende_maand(d):
+    return datetime(d.year + d.month // 12, d.month % 12 + 1, 1)
+
+
+def _ts(d):
+    return int(d.timestamp())

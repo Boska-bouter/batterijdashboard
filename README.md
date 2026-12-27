@@ -1,0 +1,121 @@
+# Batterijdashboard
+
+Een dashboard voor thuis, voor klanten van NextEnergy met de plug-in batterij (FoxESS MQ2200-M-AC). Je ziet op één
+scherm wat je batterij, het stroomnet en je zonnepanelen doen, wat stroom per uur kost en wat de batterij opbrengt.
+
+> **Dit is geen officiële app van NextEnergy.** Het project is niet gemaakt, goedgekeurd of ondersteund door NextEnergy,
+> FoxESS, SolarEdge, HomeWizard of EnergyZero. Je gebruikt het op eigen risico. Aan de cijfers kun je geen rechten ontlenen.
+
+![Het dashboard met verzonnen cijfers](docs/voorbeeld-met-zonnepanelen.png)
+
+*Alle cijfers op de afbeeldingen zijn verzonnen.* [Zo ziet het eruit zonder zonnepanelen.](docs/voorbeeld-zonder-zonnepanelen.png)
+
+- **Alleen uitlezen.** De app stuurt de batterij en de omvormer nooit aan. De NextEnergy-app blijft gewoon werken.
+- **Je metingen blijven thuis.** Geen cloud, geen account, geen Docker. Alleen voor de stroomprijzen is internet nodig, en daarbij gaat alleen een datum mee.
+- **Eerst proberen kan.** Zonder gekoppelde apparaten toont de app verzonnen cijfers.
+
+## Wat heb je nodig?
+
+| | |
+|---|---|
+| **Batterij** | NextEnergy plug-in batterij, FoxESS MQ2200-M-AC, op je thuisnetwerk. Volgens [deze Home Assistant-koppeling](https://github.com/wimb0/home-assistant-nextenergy-battery-modbus) werkt uitlezen met BMS-firmware 1.007 en 1.010, en niet met 1.000. |
+| **Computer die altijd aanstaat** | Een Synology-NAS, of een andere Linux-computer zoals een Raspberry Pi, met Python 3.8 of nieuwer. |
+| **Zonnepanelen** | Niet nodig. Alleen omvormers van **SolarEdge** zijn te koppelen. |
+| **P1-meter** | Niet nodig: de batterij geeft meestal zelf door wat je van het net afneemt. Met een **HomeWizard P1-meter** zie je ook gas en je echte meterstanden. |
+
+De app is in het echt gebruikt op één Synology-NAS met een batterij en een SolarEdge-omvormer. De koppeling met de HomeWizard
+is alleen getest met een nagemaakte meter, en andere Linux-computers zijn nog niet geprobeerd.
+
+## Installeren op een Synology-NAS
+
+1. **Downloaden.** Kies op GitHub **Code > Download ZIP** en pak het bestand uit. Noem de map `batterijdashboard`.
+2. **Map neerzetten.** Zet de map met File Station in een gedeelde map. Het echte pad zie je via
+   rechtsklik > Eigenschappen > Locatie, bijvoorbeeld `/volume1/homes/JOUWNAAM/batterijdashboard`.
+3. **Taak maken.** Ga naar Configuratiescherm > Taakplanner > Maken > Geactiveerde taak > Door gebruiker gedefinieerd script.
+   - Gebruiker: je eigen account (niet `root`), met schrijfrechten op de map
+   - Gebeurtenis: Opstarten
+   - Script, met jouw pad: `sh /volume1/homes/JOUWNAAM/batterijdashboard/start.sh`
+4. **Starten.** Selecteer de taak en kies Uitvoeren. Daarna start de app vanzelf mee met de NAS.
+5. **Openen.** Ga naar `http://IP-VAN-JE-NAS:8585`. Werkt dat niet, kijk dan in `data/energie.log`.
+   Ontbreekt Python, installeer dan Python 3.9 of nieuwer via Package Center. Staat de firewall van DSM aan, laat poort 8585 dan toe voor je thuisnetwerk.
+
+**Andere Linux-computer:** pak de map uit en start `sh start.sh`. Laat dat bij het opstarten van de computer uitvoeren, bijvoorbeeld met `cron` en `@reboot`.
+
+Op een tablet of telefoon kun je de pagina op je beginscherm zetten. Dan opent hij als een app.
+
+## Alleen thuis gebruiken
+
+**Het dashboard heeft geen wachtwoord.** Iedereen die erbij kan, ziet je verbruik en kan de instellingen wijzigen.
+Zet daarom **nooit een poort open naar internet** (port forwarding) en gebruik geen openbare doorverwijzing.
+Wil je er onderweg bij, gebruik dan een VPN naar je eigen netwerk.
+
+## Instellen
+
+Geef alle apparaten in je router een vast IP-adres (DHCP-reservering), anders raakt de app ze na een tijd kwijt.
+Alles staat achter de knop **Instellingen**. Zodra je een apparaat koppelt, gaan de verzonnen cijfers uit. Die staan in een apart bestand en komen nooit tussen je metingen.
+
+**1. Batterij.** Kies **Zoek batterij** en daarna Verbinden. Vindt de app niets, controleer dan of de batterij aanstaat en op
+hetzelfde netwerk zit als de NAS, niet op een gastnetwerk.
+
+**2. Zonnepanelen.** Geef aan of je zonnepanelen hebt. Aantal en wattpiek zijn niet verplicht en staan alleen ter informatie in beeld.
+   - *Geen zonnepanelen:* de app toont dan gewoon je huisverbruik.
+   - *SolarEdge:* zet op de omvormer Modbus TCP aan, dat staat standaard uit. Met een schermpje: Communication > LAN Conf > Modbus TCP,
+     poort 502. Zonder schermpje: Site Communication > Modbus TCP op de installatiepagina van de omvormer. Kies daarna overdag
+     **Zoek zonnepanelen**. Sluit de omvormer met een netwerkkabel aan. Hij praat maar met één programma tegelijk.
+     Vul daarna één keer "Deze maand" en "Dit jaar" in, zoals de SolarEdge-app die toont. De omvormer geeft lokaal alleen een totaal door.
+   - *Een ander merk:* de rest werkt gewoon, maar overdag zie je **Huis min zon** in plaats van je echte huisverbruik.
+
+**3. Je energiecontract.** Vul bij Stroomprijs je inkoopvergoeding, vaste leveringskosten en netbeheerkosten in, inclusief btw. Je vindt
+ze op je contract of jaarafrekening. Zolang die leeg zijn, toont de app geen prijzen en kosten. De energiebelasting en de
+belastingkorting zijn landelijk en staan al ingevuld. Die van 2027 waren bij het maken nog voorlopig, dus **kijk alles in januari na**.
+
+**4. HomeWizard P1-meter, als je die hebt.** Installeer hem eerst met de HomeWizard-app. Vul het IP-adres in, kies Koppelen en druk
+binnen een minuut op de knop van de meter. Lukt dat niet, zet dan in de HomeWizard-app bij Instellingen > Meters > je meter
+"Lokale API" aan en kies in het dashboard "Oude API (v1)".
+
+## Wat betekenen de cijfers?
+
+- **Huisverbruik** is afname min teruglevering, plus zonne-opwek, plus ontladen, min geladen. De apparaten worden niet precies
+  tegelijk gelezen, dus bij snelle wisselingen kan het getal van nu even afwijken.
+- **Huis min zon** is je huisverbruik min wat je zonnepanelen leveren. Je ziet dit als je wel panelen hebt, maar de app ze niet kan uitlezen.
+- **Totaalprijs** is de beursprijs per uur plus btw, inkoopvergoeding en energiebelasting. Vaste kosten zitten er niet in.
+  De prijzen van morgen verschijnen in de loop van de middag.
+- **Soort prijs.** Boven de grafiek met uurprijzen kies je tussen beursprijs (kaal, zonder btw), all-in (beursprijs, btw en
+  inkoopvergoeding) en totaalprijs (all-in plus energiebelasting). De keuze wordt per apparaat onthouden en verandert alleen deze grafiek.
+- **Stroomkosten.** Levering is de stroom van het net maal de beursprijs met inkoopvergoeding, per uur. Vaste kosten zijn
+  leveringskosten en netbeheer min de belastingkorting, per dag, en staan daarom vaak onder nul. Teruglevering staat in 2026 op
+  € 0,00, omdat die op je jaarafrekening wordt verrekend (salderen). Vanaf 1 januari 2027 rekent de app met de beursprijs van dat uur
+  zonder btw. **Dat is een aanname:** kijk in je contract wat je echt krijgt. Een Zonnebonus telt niet mee.
+- **Opbrengst batterij** laat zien wat goedkoop laden en duur ontladen heeft opgeleverd. Het bedrag is al verwerkt in de stroomkosten.
+  Het verlies in de batterij is meegerekend, en stroom telt pas mee als je hem weer gebruikt. Laden met zonnestroom kost wat je anders
+  voor terugleveren had gekregen.
+- **Zelf gebruikte zonnestroom** is de zonne-opwek min de teruglevering. Levert de batterij aan het net, dan valt dit iets te laag uit.
+- **Geschat** betekent dat de meting onderbroken was. Het totaal klopt met de tellers, de verdeling over uren of dagen is evenredig ingevuld.
+- **Kilowattuur over** is de capaciteit die de batterij doorgeeft maal het laadniveau. Het is een benadering.
+- **Richting van de batterij en het net.** De documentatie spreekt zich tegen over welk teken laden betekent. De app controleert dat zelf
+  met de tellers. Tot dat gelukt is, staat er een melding in beeld.
+
+Metingen beginnen op het moment van koppelen. Eerdere historie haalt de app niet op.
+
+## Beheer
+
+- **Bijwerken:** download de nieuwe zip en zet hem **zonder uitpakken** in de map `batterijdashboard`. De naam moet met `batterijdashboard`
+  beginnen. Binnen een minuut werkt de app zichzelf bij. Je instellingen en metingen in `data` blijven staan.
+  Onderaan bij Instellingen zie je welke versie draait en welke zip is gevonden.
+- **Herstarten:** voer de taak opnieuw uit. **Stoppen:** maak een tweede taak met `sh /pad/naar/start.sh stop`.
+- **Back-up:** neem de map `data` mee. Daarin staat ook het token van de P1-meter, dus deel die map met niemand.
+- **Meer instellingen:** in `data/config.json` kun je, met de app gestopt, onder meer `poort` (8585) en `opslaan_elke_minuten` (5) aanpassen.
+  Geen prijzen ophalen? Zet bij `prijs` de waarde `aan` op `false`.
+- **Slaapstand:** de app schrijft elke 5 minuten naar schijf, waardoor de schijven van je NAS meestal niet in slaap gaan.
+
+## Vragen en meehelpen
+
+Dit is een hobbyproject **zonder ondersteuning**. Een fout melden mag, maar een antwoord is niet beloofd. Zet geen IP-adressen,
+serienummers, tokens of je map `data` in een melding. Voor vragen over de batterij zelf ga je naar NextEnergy.
+
+Tests: `python3 -m unittest discover -s tests`. Die gebruiken nagemaakte apparaten en hebben `openssl` nodig.
+
+## Licentie
+
+[MIT](LICENSE): je mag de app gratis gebruiken, aanpassen en verspreiden, zonder garantie. Zie ook [het werk van anderen](LICENTIES-DERDEN.md)
+waarop deze app voortbouwt.

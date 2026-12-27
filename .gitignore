@@ -1,0 +1,8 @@
+# Instellingen en metingen zijn privé: nooit op GitHub zetten.
+data/
+__pycache__/
+*.pyc
+*.zip
+.vorige/
+.nieuw/
+.bijwerkslot

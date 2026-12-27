@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batterijdashboard</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M9 1 3 9h4l-1 6 6-8H8z' fill='%23257de0'/></svg>">
+<style>
+:root{color-scheme:light;--plane:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--ring:rgba(11,11,11,.10);
+--afname:#257de0;--levering:#f47230;--accu:#00b894;--gas:#ee7fac;--zon:#f2a600;--huis:#6a4ce2;--ontl:#00705a;--track:#d5f3ec;--muur:#f3efe6;--muur2:#dcd5c6;--dak:#6b7683;--dak2:#525c68;--deur:#2f6f73;--kozijn:#ffffff;--raam:#cfe0f0;--lijn:#8d9199;--paneel:#1b1e26;--paneel2:#6d7480;--mast:#5f6670;--accu2:#00806a;--glas:#ffffff38;--gras:#dfe9da;--warn:#fbb315;--crit:#dc3c3d;--good:#0aac23}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--plane:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--ring:rgba(255,255,255,.10);
+--afname:#338ced;--levering:#e76624;--accu:#00a888;--gas:#e24d8b;--zon:#d28e05;--huis:#9887ef;--ontl:#00705a;--track:#113a33;--muur:#4a4b4d;--muur2:#37383b;--dak:#39424d;--dak2:#262d36;--deur:#3d8a8f;--kozijn:#8f9296;--raam:#e9c46a;--lijn:#6f747c;--paneel:#0c0e13;--paneel2:#7d8592;--mast:#9aa1ab;--accu2:#35c9ab;--glas:#ffffff24;--gras:#1d2a1f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--plane);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:2200px;margin:0 auto;padding:16px 20px 24px}
+/* Als app op het beginscherm: ruimte onder de statusbalk van de iPad of iPhone. */
+@media (display-mode:standalone){main{padding-top:32px}}
+header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+h1{font-size:20px;margin:0;flex:1}
+h2{font-size:16px;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--surface);border:1px solid var(--axis);border-radius:8px;padding:8px 14px;min-height:42px;cursor:pointer}
+a.knop{display:inline-flex;align-items:center;border:1px solid var(--axis);border-radius:8px;padding:8px 14px;min-height:42px;color:inherit;text-decoration:none;background:var(--surface)}
+a.knop:hover,button:hover{border-color:var(--ink2)}
+button:disabled{opacity:.4;cursor:default}
+button.hoofd{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--afname);outline-offset:2px}
+.kaart{background:var(--surface);border:1px solid var(--ring);border-radius:12px;padding:16px}
+.melding{display:flex;gap:10px;align-items:baseline;margin-bottom:12px;padding:10px 14px;border-radius:10px;border:1px solid var(--ring);background:var(--surface)}
+.melding::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;background:var(--kleur,var(--warn))}
+.nu{position:relative;display:grid;gap:12px;margin-bottom:16px;grid-template:"zon accu" auto "huis huis" minmax(260px,1fr) "net net" auto/minmax(0,1fr) minmax(0,1fr)}
+.nu>.zon{grid-area:zon}.nu>.accu{grid-area:accu}.nu>.net{grid-area:net}.nu>.huis{grid-area:huis}.nu>.gas{grid-area:gas}
+.nu.metgas{grid-template-areas:"zon accu" "huis huis" "net gas"}
+.nu:not(.metzon)>.accu{grid-column:1/-1}
+#lijnen{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.nu>div{position:relative}
+@media (min-width:761px) and (max-width:999px),(min-width:761px) and (orientation:portrait){.nu>.huis{min-height:330px}}
+.huis{display:flex;align-items:flex-start;justify-content:flex-end}
+.pil{background:var(--surface);border:2px solid var(--huis);border-radius:16px;padding:8px 18px;text-align:center;box-shadow:0 0 0 6px color-mix(in srgb,var(--huis) 16%,transparent)}
+.pil .waarde{margin:0}
+#tot:empty{display:none}
+@media (min-width:761px){.nu{grid-template:"zon huis accu" auto "net huis accu" auto/minmax(0,1fr) minmax(320px,1.3fr) minmax(0,1fr)}.nu:not(.metzon)>.accu{grid-column:auto}.nu.metgas{grid-template-areas:"zon huis accu" "net huis gas"}}
+.label{color:var(--ink2);font-size:14px}
+.held{font-size:52px;font-weight:600;line-height:1.1;margin:4px 0}
+.waarde{font-size:28px;font-weight:600;line-height:1.2;margin:4px 0}
+.meter{height:8px;border-radius:4px;background:var(--track);margin:10px 0 8px;overflow:hidden}
+.meter i{display:block;height:100%;border-radius:4px;background:var(--accu)}
+.balk{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:12px}
+.tabs{display:flex;border:1px solid var(--axis);border-radius:8px;overflow:hidden;background:var(--surface)}
+.tabs button{border:0;border-radius:0;padding:8px 14px}
+.prijskeus{margin:-6px 0}.prijskeus button{padding:4px 12px;min-height:32px;font-size:14px}.tabs button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
+.blader{display:flex;gap:8px;align-items:center;flex:1}
+.blader b{font-weight:600;min-width:0;flex:1}
+.tot{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin-bottom:12px}
+.tot.metzon{grid-template-columns:repeat(4,1fr)}
+#dkaarten{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.tot .waarde{font-size:22px}
+.kosten{margin-bottom:12px}#kb{display:grid;grid-template-columns:1fr auto;gap:0 12px;border-top:1px solid var(--grid);margin-top:8px;padding-top:8px}#kb .label{grid-column:1/-1}#kb[hidden]{display:none}#odlg p,#odlg ul{margin:6px 0 0;font-size:14px;line-height:1.45}#odlg ul{padding-left:18px}#odlg h3{margin:16px 0 4px;font-size:15px}#odlg td:last-child{font-weight:600}.kosten h2{font-size:16px;margin:0 0 4px}.kosten .regels div{display:grid;grid-template-columns:1fr auto 104px;gap:12px;padding:3px 0}.kosten .regels span:nth-child(2){color:var(--ink2)}.kosten .regels span:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.kosten .regels div:last-child{border-top:1px solid var(--grid);margin-top:3px;padding-top:6px;font-weight:700}
+.grafieken{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.breed{grid-column:1/-1}
+.kop{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;margin-bottom:8px}
+.kop h2{flex:1 0 auto}
+.leg{display:flex;gap:14px;font-size:13px;color:var(--ink2);flex-wrap:wrap}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+svg{display:block;width:100%;touch-action:pan-y}
+svg text{fill:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}
+#tip{position:fixed;pointer-events:none;z-index:9;background:var(--surface);border:1px solid var(--axis);border-radius:8px;padding:8px 10px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.15);visibility:hidden;white-space:nowrap}
+#tip b{font-weight:600}
+summary{cursor:pointer;padding:8px 0}
+.rol{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 10px;border-bottom:1px solid var(--grid);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--ink2);font-weight:500}
+dialog{border:1px solid var(--axis);border-radius:14px;background:var(--surface);color:var(--ink);width:min(640px,calc(100vw - 24px));padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog section{border-top:1px solid var(--grid);padding:16px 0}
+dialog p{margin:6px 0 10px;font-size:14px;color:var(--ink2)}
+.rij{display:flex;gap:8px;flex-wrap:wrap}
+.rij input,.rij select{flex:1 1 150px;min-width:0;padding:8px 10px;border:1px solid var(--axis);border-radius:8px;background:var(--surface);min-height:42px}
+.vondst{display:flex;gap:8px 12px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--grid);font-size:14px}
+.vondst:last-child{margin-bottom:10px}
+.feit{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-top:1px solid var(--grid)}
+.feit b{font-weight:600;text-align:right}
+.kaart>.noot{margin:10px 0 0;font-size:14px;color:var(--ink2)}
+.uitslag{font-size:14px;min-height:1.4em;margin-top:8px}
+@media (max-width:760px){.kosten #or div{grid-template-columns:1fr auto}#or span:first-child{grid-column:1/-1}header{flex-wrap:wrap}h1{flex-basis:100%}#cijfers span,#opbr span{display:none}#ot th,#ot td{padding:6px 4px;font-size:13px}#ot tr>:nth-child(2),#ot tr>:nth-child(3){display:none}main{padding-left:16px;padding-right:16px}.tot,.tot.metzon{grid-template-columns:1fr 1fr}.grafieken{grid-template-columns:1fr}.held{font-size:44px}.waarde{font-size:24px}.tabs{width:100%}.tabs button{flex:1;padding:8px 4px}.blader{flex-basis:100%}}
+/* Liggende tablet of computer: links nu en de totalen, rechts de grafieken. */
+@media (min-width:1000px) and (orientation:landscape){
+#hoofd:not([hidden]){display:grid;grid-template:auto 1fr auto auto auto/minmax(370px,35%) minmax(0,1fr);gap:0 16px}
+.nu{grid-column:1;grid-row:1/3;margin-bottom:12px;grid-template:"zon accu" auto "huis huis" minmax(252px,1fr) "net net" auto/minmax(0,1fr) minmax(0,1fr)}
+.nu.metgas{grid-template-areas:"zon accu" "huis huis" "net gas"}
+.nu:not(.metzon)>.accu{grid-column:1/-1}
+#hoofd>.balk{grid-column:2;grid-row:1}#hoofd>.grafieken{grid-column:2;grid-row:2/5;align-self:start}
+.kosten{grid-column:1;grid-row:3}
+.tot,.tot.metzon{grid-column:1;grid-row:4;margin:0;grid-template-columns:1fr 1fr;gap:10px 16px;align-content:start}
+.held{font-size:44px}
+}
+
+/* iPad liggend: alles past zonder scrollen. De tekening links en de grafieken rechts vullen de ruimte die overblijft. */
+@media (min-width:1200px) and (min-height:860px) and (orientation:landscape){
+main{padding-bottom:12px;min-height:100vh;min-height:100dvh;box-sizing:border-box;display:flex;flex-direction:column}
+header{margin-bottom:10px}header button{min-height:38px;padding:6px 14px}.melding{margin-bottom:10px;padding:7px 14px}
+#hoofd:not([hidden]){flex:1;grid-template-columns:minmax(0,34%) minmax(0,1fr);gap:0 12px}
+.nu{gap:0;margin-bottom:10px;grid-template-rows:auto minmax(200px,1fr) auto}.nu>.accu,.nu>.gas{margin-left:10px}.nu:not(.metzon)>.accu{margin-left:0}
+.nu>.kaart,.kosten,.tot,.tot.metzon{padding:10px 14px}.nu .waarde{margin:2px 0}.nu .feit{padding:4px 0}#zono{margin-top:6px!important}
+.meter{margin:6px 0}.accu .knop{min-height:34px;padding:4px 12px;margin-top:8px!important}
+.nu:not(.metgas)>.net{display:grid;grid-template-columns:1fr auto;align-items:end}.nu:not(.metgas)>.net>*{grid-column:1}
+.nu:not(.metgas)>.net>#netp:not(.label){grid-column:2;grid-row:1/3;text-align:right}.nu:not(.metgas) #netp:not(.label)>*{display:block}.nu:not(.metgas) #netp>span{font-size:14px;color:var(--ink2)}.nu:not(.metgas) #netp>b{font-size:20px}
+.pil{display:flex;gap:9px;align-items:baseline;padding:4px 14px;border-radius:13px}.nu .pil .waarde{font-size:22px}.held{font-size:38px;margin:0}
+.kosten{margin-bottom:10px}.kosten h2{margin:0 0 2px}.kosten .regels div{padding:1px 0;font-size:15px}.kosten .regels div:last-child{margin-top:2px;padding-top:3px}
+.tot,.tot.metzon{grid-template-columns:repeat(3,auto);justify-content:space-between;gap:6px 12px}.tot .waarde{font-size:18px;margin:0}
+#hoofd>.balk{margin-bottom:10px}.grafieken{gap:10px}.grafieken>.kaart{padding:10px 14px}.kaart>.noot{margin-top:4px}.kop{margin-bottom:4px}
+}
+@media (min-width:1500px) and (min-height:1100px) and (orientation:landscape){
+.nu>.kaart,.kosten,.tot,.tot.metzon,.grafieken>.kaart{padding:14px 16px}.nu .feit{padding:6px 0}.held{font-size:44px}.kosten .regels div{padding:3px 0;font-size:16px}.tot .waarde{font-size:19px}.meter{margin:9px 0}
+}
+/* De tekening krijgt precies genoeg hoogte; op de iPad gaat de rest naar de stroomkosten. */
+@media (max-width:760px),(min-width:1000px) and (orientation:landscape){.nu{grid-template-rows:auto minmax(235px,1fr) auto}}
+@media (min-width:1200px) and (min-height:860px) and (orientation:landscape){
+#hoofd:not([hidden]){grid-template-rows:auto auto 1fr auto auto}.nu{grid-template-rows:auto minmax(200px,calc(9vw + 110px)) auto}
+@media (max-height:1080px){#meldingen:not(:empty)~#hoofd .nu{grid-template-rows:auto 200px auto}#kb{margin-top:4px;padding-top:4px}#meldingen:not(:empty)~#hoofd .kosten .regels div{padding:0;line-height:1.25}#meldingen:not(:empty)~#hoofd :is(.kosten,.tot,.nu>.kaart){padding-top:7px;padding-bottom:7px}}@media (max-height:980px){.nu{grid-template-rows:auto 200px auto}}
+.kosten:not([hidden]){display:flex;flex-direction:column}.kosten .regels div{font-size:16px}.kosten #kr{flex:1;display:flex;flex-direction:column;justify-content:space-evenly}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Batterijdashboard</h1><button id="opbr" hidden>Opbrengst<span> batterij</span></button><button id="cijfers">Cijfers<span> als tabel</span></button><button id="open">Instellingen</button></header>
+<div id="meldingen" aria-live="polite"></div>
+<div id="hoofd">
+<section class="nu" id="nu" aria-label="Nu">
+  <svg id="lijnen" aria-hidden="true"></svg>
+  <div class="kaart zon" id="zonk" hidden><div class="label">Zonnepanelen <span id="zonp" style="white-space:nowrap"></span></div><div class="waarde" id="zonw">–</div><div class="label" id="zons"></div><div id="zono" style="margin-top:10px;font-size:14px"></div></div>
+  <div class="kaart accu" id="accuk"><div class="label">Batterij</div><div class="waarde" id="soc">–</div><div class="meter"><i id="socm" style="width:0"></i></div><div id="acc"></div><div class="label" id="accs"></div><a class="knop" href="#batterij" style="margin-top:12px">Batterijdetails</a></div>
+  <div class="huis" id="huisv"><div class="pil" id="pil"><div class="label" id="huisl">Huis min zon</div><div class="waarde" id="huis">–</div></div></div>
+  <div class="kaart net" id="netk"><div class="label" id="netl">Nu</div><div class="held" id="net">–</div><div id="netp" hidden></div><div class="label" id="nets"></div></div>
+  <div class="kaart gas" id="gask" hidden><div class="label">Gas vandaag</div><div class="waarde" id="gasv">–</div><div class="label" id="gass"></div></div>
+</section>
+<div class="balk">
+  <div class="tabs" id="tabs" role="group" aria-label="Periode"><button data-s="dag">Dag</button><button data-s="week">Week</button><button data-s="maand">Maand</button><button data-s="jaar">Jaar</button></div>
+  <div class="blader"><button id="terug" aria-label="Vorige periode">‹</button><button id="verder" aria-label="Volgende periode">›</button><b id="periode"></b><button id="vandaag">Vandaag</button></div>
+</div>
+<section class="kaart tot" id="tot" aria-label="Totalen"></section>
+<section class="kaart kosten" id="kosten" aria-label="Stroomkosten" hidden><h2 id="kk">Stroomkosten</h2><div class="regels" id="kr"></div><div id="kb" hidden><b>Opbrengst batterij</b><b id="kbb"></b><span class="label" id="kbt"></span></div></section>
+<section class="grafieken" id="grafieken"></section>
+</div>
+<div id="details" hidden>
+  <div class="balk"><a class="knop" href="#">‹ Overzicht</a><h2 style="font-size:20px">Batterijdetails</h2></div>
+  <div id="dmeld"></div><div class="grafieken" id="dkaarten"></div>
+</div>
+</main>
+<div id="tip"></div>
+<dialog id="odlg" aria-labelledby="odlgt" style="width:min(760px,calc(100vw - 24px))">
+  <div class="balk" style="margin:0 0 10px"><h2 id="odlgt" style="flex:1">Opbrengst van de batterij</h2><button id="odicht">Sluiten</button></div>
+  <h3 id="op" style="margin-top:0"></h3>
+  <div class="kosten" style="margin:0"><div class="regels" id="or"></div></div>
+  <p id="oe" style="color:var(--ink);font-weight:600;font-size:15px"></p>
+  <p id="ou"></p>
+  <h3>Per periode</h3>
+  <div class="rol"><table id="ot"></table></div>
+  <h3>Nu in de batterij</h3>
+  <p id="ov"></p>
+  <h3>Hoe wordt dit berekend?</h3>
+  <ul id="oh"></ul>
+</dialog>
+<dialog id="tdlg" aria-labelledby="tdlgt" style="width:min(960px,calc(100vw - 24px))">
+  <div class="balk" style="margin:0 0 12px"><h2 id="tdlgt" style="flex:1"></h2><button id="tdicht">Sluiten</button></div>
+  <div id="uitleg"></div><div class="rol"><table id="tabel"></table></div>
+</dialog>
+<dialog id="dlg" aria-labelledby="dlgt">
+  <div class="balk" style="margin:0 0 12px"><h2 id="dlgt" style="flex:1">Instellingen</h2><button id="dicht">Sluiten</button></div>
+  <section><h2>HomeWizard P1-meter</h2>
+    <p>Vul het IP-adres in, kies Koppelen en druk daarna binnen een minuut op de knop van de meter.</p>
+    <div class="rij"><input id="p1ip" inputmode="decimal" placeholder="192.168.1.50" aria-label="IP-adres P1-meter">
+    <select id="p1api" aria-label="API-versie"><option value="v2">Met knop (v2)</option><option value="v1">Oude API (v1)</option></select><button class="hoofd" id="p1k">Koppelen</button></div>
+    <div class="uitslag" id="p1u" aria-live="polite"></div>
+    <p>Heb je een andere P1-dongle, bijvoorbeeld van NextEnergy? Laat de NAS dan kijken of die lokaal gegevens geeft. Er wordt alleen gelezen.</p>
+    <button id="pz">Zoek P1-meter</button><div class="uitslag" id="pu" aria-live="polite"></div><div class="rol"><table id="pl" style="font-size:13px"></table></div></section>
+  <section><h2>Plug-in batterij (MQ2200)</h2>
+    <p>Weet je het IP-adres niet, laat de NAS dan zoeken. De app leest alleen uit en past niets aan.</p>
+    <button id="bz" style="margin-bottom:8px">Zoek batterij</button><div id="bl"></div>
+    <div class="rij"><input id="bip" inputmode="decimal" placeholder="192.168.1.51" aria-label="IP-adres batterij"><button class="hoofd" id="bk">Verbinden</button></div>
+    <div class="uitslag" id="bu" aria-live="polite"></div></section>
+  <section><h2>Zonnepanelen</h2>
+    <div class="rij"><select id="zh" style="flex-basis:220px" aria-label="Heb je zonnepanelen?"><option value="ja">Ik heb zonnepanelen</option><option value="nee">Ik heb geen zonnepanelen</option></select>
+    <input id="zaantal" inputmode="numeric" placeholder="Aantal panelen" aria-label="Aantal panelen"><input id="zwp" inputmode="numeric" placeholder="Wp per paneel" aria-label="Wattpiek per paneel"><button class="hoofd" id="zhk">Opslaan</button></div>
+    <div class="uitslag" id="zhu" aria-live="polite"></div></section>
+  <section id="zse"><h2>SolarEdge-omvormer</h2>
+    <p>Alleen een omvormer van SolarEdge is te koppelen. Bij een ander merk werkt de rest gewoon, maar zie je overdag "Huis min zon" in plaats van je echte huisverbruik.</p>
+    <p>Zet eerst op de omvormer <b>Modbus TCP</b> aan, want dat staat standaard uit. De app leest alleen uit en past niets aan.</p>
+    <button id="zz" style="margin-bottom:8px">Zoek zonnepanelen</button><div id="zl"></div>
+    <div class="rij"><input id="zip" inputmode="decimal" placeholder="192.168.1.52" aria-label="IP-adres omvormer"><button class="hoofd" id="zk">Verbinden</button></div>
+    <div class="uitslag" id="zu" aria-live="polite"></div>
+    <div id="zb" hidden><p>De app telt je zonne-opwek pas vanaf het koppelen. Neem de cijfers onder "Geproduceerde energie" één keer over uit de SolarEdge-app. Daarna telt de app zelf verder, ook in een nieuwe maand en een nieuw jaar.</p>
+    <div class="rij" id="zbm" style="margin-bottom:8px;flex-wrap:nowrap"><label for="zm" style="flex:0 0 90px;align-self:center">Deze maand</label><input id="zm" inputmode="decimal" placeholder="42,5"><select id="zme" aria-label="Eenheid deze maand" style="flex:0 0 90px"><option>kWh</option><option>MWh</option></select></div>
+    <div class="rij" id="zbj" style="margin-bottom:8px;flex-wrap:nowrap"><label for="zj" style="flex:0 0 90px;align-self:center">Dit jaar</label><input id="zj" inputmode="decimal" placeholder="1,8"><select id="zje" aria-label="Eenheid dit jaar" style="flex:0 0 90px"><option>MWh</option><option>kWh</option></select></div>
+    <button class="hoofd" id="zbk">Opslaan</button><div class="uitslag" id="zbu" aria-live="polite"></div></div></section>
+  <section id="sprijs"><h2>Stroomprijs</h2>
+    <p>De app haalt elke dag de beursprijs per uur op, met 21% btw. Daar komen de inkoopvergoeding en energiebelasting bij. De vaste bedragen staan los van de uurprijs. Alles is inclusief btw. Je vindt de bedragen op je contract of je jaarafrekening; de energiebelasting is landelijk en staat al ingevuld. Kijk alles na in januari en als je contract verandert.</p>
+    <div id="prv"></div><button class="hoofd" id="prk">Opslaan</button><div class="uitslag" id="pru" aria-live="polite"></div></section>
+  <section><h2>Gesimuleerde data</h2><p id="simt"></p><button id="simk"></button></section>
+  <div class="label" id="versie"></div>
+  <p class="noot" id="bijwerk" style="overflow-wrap:anywhere"></p>
+</dialog>
+<script>
+(()=>{ // eigen ruimte, zodat een nieuwe versie deze pagina ter plekke kan aflossen (zie losAf)
+"use strict";
+const PAGINA="1.0.0"; // gelijk aan VERSIE in energie/__init__.py; een test bewaakt dit
+const $=id=>document.getElementById(id);
+const nl=(v,d=0)=>v==null?"–":(Math.abs(v)<.5*10**-d?0:v).toLocaleString("nl-NL",{minimumFractionDigits:d,maximumFractionDigits:d});
+const W=v=>v==null?"–":nl(v)+" W", kWh=v=>v==null?"–":nl(v,Math.abs(v)<100?2:0)+" kWh", eur=v=>v==null?"–":(v<=-.005?"-":"")+"€\u00a0"+nl(Math.abs(v),2), m3=v=>v==null?"–":nl(v,Math.abs(v)<10?2:1)+" m³";
+const datum=(ts,o)=>new Date(ts*1000).toLocaleString("nl-NL",o);
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const geenZon=()=>!!(live&&live.zon&&live.zon.geen),huisnaam=()=>geenZon()?"Huisverbruik":"Huis min zon";
+let soort="dag", dag=new Date(), live=null, laatste=null, volg=0, anders=0, kwijt=false;
+dag.setHours(12,0,0,0);
+
+/* Alles wat doorloopt hangt aan deze schakelaar: na het aflossen moet de oude pagina stil zijn. */
+const uit=new AbortController(),klokken=[];
+const elke=(ms,f)=>klokken.push(setInterval(f,ms)),bij=(d,s,f)=>d.addEventListener(s,f,{signal:uit.signal});
+async function haal(pad,o={}){ // na het wakker worden van de iPad kan een verzoek blijven hangen
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
+  try{const r=await fetch(pad,{...o,signal:c.signal});return [r,await r.text()]}finally{clearTimeout(t)}
+}
+/* Zet de nieuwe pagina op de plek van de oude, pas als die helemaal binnen is. De iPad hoeft daarvoor niet te herladen:
+   lukt herladen vanaf het beginscherm niet, dan blijft het scherm wit en probeert de iPad het niet nog eens. */
+let bezigAf=false;
+async function losAf(versie){
+  if(bezigAf)return true;bezigAf=true;
+  try{
+    const [r,tekst]=await haal("/",{cache:"reload"});
+    if(!r.ok||!tekst.includes('const PAGINA="'+versie+'"')||!tekst.trimEnd().endsWith("</html>"))return false;
+    const n=new DOMParser().parseFromString(tekst,"text/html"),stijl=n.querySelector("style"),script=n.querySelector("body script");
+    if(!stijl||!script)return false;
+    script.remove();uit.abort();klokken.forEach(clearInterval);kijk.disconnect();
+    document.querySelector("style").replaceWith(document.adoptNode(stijl));document.body.replaceWith(document.adoptNode(n.body));
+    const s=document.createElement("script");s.textContent=script.textContent;document.body.append(s);
+    return true;
+  }catch(e){return false}finally{bezigAf=false}
+}
+
+async function api(pad,body){
+  if(uit.signal.aborted)return new Promise(()=>{}); // afgelost: niets meer doen
+  if(!body){const [r,t]=await haal(pad),d=JSON.parse(t);if(uit.signal.aborted)return new Promise(()=>{});if(!r.ok)throw Object.assign(new Error(d.fout||"Fout"),d);return d}
+  const r=await fetch(pad,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const d=await r.json(); if(!r.ok) throw Object.assign(new Error(d.fout||"Fout"),d); return d;
+}
+
+/* ---------- nu ---------- */
+function melding(tekst,kleur){const d=document.createElement("div");d.className="melding";if(kleur)d.style.setProperty("--kleur",kleur);const s=document.createElement("span");s.textContent=tekst;d.append(s);return d}
+async function ververs(){
+  const m=[];
+  try{live=await api("/api/live")}catch(e){kwijt=true;$("meldingen").replaceChildren(melding(e.fout?"De app op de NAS geeft een fout. Voer de taak in de Taakplanner opnieuw uit. Helpt dat niet, herstart dan de NAS.":"Geen verbinding met de NAS. Ik blijf het proberen.","var(--crit)"));toonNu(null,null,null);return}
+  if(kwijt){kwijt=false;laad()} // de verbinding is terug: ook de grafieken meteen bijwerken
+  const {p1,batterij:b,zon:z}=live;
+  if(live.versie!=PAGINA){
+    // Na het bijwerken is de pagina ouder dan de app: zelf aflossen. Pas melden als dat een minuut niet lukt.
+    if(!$("dlg").open&&!$("tdlg").open&&!$("odlg").open&&await losAf(live.versie))return;
+    anders=anders||Date.now();
+    if(Date.now()-anders>60000) m.push(melding("Op de NAS draait "+(live.versie?"versie "+live.versie:"een oudere versie")+", maar deze pagina is versie "+PAGINA+". Sluit de app en open hem opnieuw. Helpt dat niet, voer de taak in de Taakplanner dan opnieuw uit.","var(--crit)"));
+  }
+  else anders=0;
+  if(live.bijwerkfout) m.push(melding(live.bijwerkfout,"var(--crit)"));
+  if(live.simulatie) m.push(melding(live.bezig?"Gesimuleerde geschiedenis wordt gemaakt. Dit kan op de NAS even duren.":"Gesimuleerde data. Koppel je meters bij Instellingen om echte cijfers te zien."));
+  if(!p1.ingesteld) m.push(melding("De P1-meter is nog niet gekoppeld."));
+  if(!b.ingesteld) m.push(melding("De batterij is nog niet verbonden."));
+  if(p1.via_batterij&&!p1.richting_bevestigd) m.push(melding("De app controleert nog of je stroom afneemt of teruglevert. Tot deze melding verdwijnt, kan dat hieronder omgekeerd staan."));
+  if(p1.fout) m.push(melding(p1.fout,"var(--crit)"));
+  if(live.contract_invullen&&!live.simulatie) m.push(melding("Vul bij Instellingen de bedragen van je energiecontract in. Dan zie je ook je stroomprijs, je stroomkosten en de opbrengst van de batterij."));
+  if(b.fout) m.push(melding(b.fout,"var(--crit)"));
+  if(z&&z.data&&z.data.storing) m.push(melding("De omvormer van je zonnepanelen meldt een storing.","var(--crit)"));
+  if(b.data&&(b.data.storingen||[]).length) m.push(melding("Batterij meldt: "+b.data.storingen.join(", "),"var(--crit)"));
+  if(b.data&&!b.richting_bevestigd&&Math.abs(b.data.vermogen_w)>=15) m.push(melding("De app controleert nog of de batterij laadt of ontlaadt. Tot deze melding verdwijnt, kan dat hieronder omgekeerd staan."));
+  const mt=$("meldingen").offsetHeight;$("meldingen").replaceChildren(...m);if($("meldingen").offsetHeight!=mt)teken();
+  toonNu(p1.data,b.data,z&&z.data);
+}
+function toonNu(p,b,z){
+  const mz=!!(live&&live.zon&&live.zon.ingesteld),mb=!live||live.batterij.ingesteld;
+  const n=p&&p.net_w;
+  $("netl").textContent=n==null?"Nu":n<0?"Je levert nu terug":"Je neemt nu af van het net";
+  $("net").textContent=n==null?"–":W(Math.abs(n));
+  $("nets").textContent=p&&p.bron=="batterij"?"":p?"Meterstanden: "+nl(p.afname_kwh)+" kWh afname, "+nl(p.levering_kwh)+" kWh teruglevering"+(p.gas_m3==null?"":", "+nl(p.gas_m3)+" m³ gas"):"";
+  $("soc").textContent=b?nl(b.soc)+"%":"–"; $("socm").style.width=(b?b.soc:0)+"%";
+  $("acc").textContent=!b?"":Math.abs(b.vermogen_w)<15?"In rust":(b.vermogen_w>0?"Laadt met ":"Ontlaadt met ")+W(Math.abs(b.vermogen_w));
+  $("accs").textContent=b?[b.resterend_kwh!=null&&nl(b.resterend_kwh,1)+" van "+nl(b.capaciteit_kwh,1)+" kWh over",b.werkmodus].filter(Boolean).join(" · "):"";
+  $("nu").classList.toggle("metzon",mz);$("zonk").hidden=!mz;$("zonp").textContent=live&&live.zon&&live.zon.aantal&&live.zon.wp?"("+nl(live.zon.aantal)+" × "+nl(live.zon.wp)+" Wp)":"";
+  $("zonw").textContent=z?W(z.vermogen_w):"–";
+  $("zons").textContent=z?[z.status,z.opwek_kwh!=null&&"totaal "+nl(z.opwek_kwh)+"\u00a0kWh"].filter(Boolean).join(" · "):live&&live.zon&&live.zon.fout?"Geen antwoord. In het donker kan dat normaal zijn.":"Geen actuele meting";
+  if(z){
+    const v=n==null||(mb&&!b)?null:Math.max(0,n+z.vermogen_w-(b?b.vermogen_w:0));
+    $("huisl").textContent="Huisverbruik";$("huis").textContent=W(v);
+    stroomlijnen(n,b,z);return}
+  const h=n==null||!b?null:n-b.vermogen_w;
+  $("huisl").textContent=huisnaam();$("huis").textContent=W(h);
+  stroomlijnen(n,b,z);
+}
+
+/* ---------- tekening van het huis ---------- */
+// Een lijn per bron: richting 1 is naar het huis toe, -1 van het huis af, 0 staat stil.
+let stand={zonk:[0],accuk:[0],netk:[0],gask:[0,"--gas"],huis:[0],soc:null},getekend="";
+function stroomlijnen(n,b,z){
+  stand={zonk:[z&&z.vermogen_w>=5?1:0,"--zon"],accuk:!b||Math.abs(b.vermogen_w)<15?[0]:b.vermogen_w>0?[-1,"--accu"]:[1,"--ontl"],
+    netk:n==null||Math.abs(n)<5?[0]:n>0?[1,"--afname"]:[-1,"--levering"],gask:[0,"--gas"],huis:[z||b?1:0,"--huis"],soc:b?b.soc:null};tekenHuis()}
+/* Een neutraal huis: 240 breed en 160 hoog, met de grond op y=0. De panelen liggen op het dak. */
+function huisje(g,panelen){
+  const lijn={stroke:"var(--lijn)","stroke-width":1,"stroke-linejoin":"round"},v=(d,f,a)=>el(g,"path",Object.assign({d,fill:"var("+f+")"},a)),
+    vak=(x,y,w,h,f,a)=>v(`M${x} ${y}h${w}v${h}h${-w}z`,f,a),
+    raam=(x,y,b,h,n)=>{vak(x,y,b,h,"--kozijn",lijn);const w=(b-3*(n+1))/n;for(let i=0;i<n;i++)vak(x+3+i*(w+3),y+3,w,h-6,"--raam");vak(x-3,y+h,b+6,3,"--muur2",lijn)};
+  vak(186,-160,16,30,"--muur",lijn);vak(183,-163,22,5,"--dak2");
+  vak(12,-82,216,82,"--muur",lijn);vak(12,-7,216,7,"--muur2",lijn);
+  v("M0 -78L34 -146H206L240 -78z","--dak",{stroke:"var(--dak2)","stroke-width":1.5,"stroke-linejoin":"round"});
+  for(let i=1;i<5;i++){const s=6.8*i;el(g,"path",{d:`M${s} ${-78-13.6*i}H${240-s}`,stroke:"var(--dak2)","stroke-width":.8,opacity:.6})}
+  vak(-2,-79,244,5,"--dak2");
+  if(panelen){ // twee rijen van vier, schuin mee met het dakvlak
+    const q=(i,j)=>`${(38+(30-2.6*j)*i+9*j).toFixed(1)} ${-88-23*j}`;
+    for(let j=0;j<2;j++)for(let i=0;i<4;i++)v(`M${q(i,j)}L${q(i+1,j)}L${q(i+1,j+1)}L${q(i,j+1)}z`,"--paneel",{stroke:"var(--paneel2)","stroke-width":1.2,"stroke-linejoin":"round"})}
+  // voordeur met luifel, waar de meterkast achter zit
+  vak(32,-60,32,60,"--kozijn",lijn);vak(36,-56,24,56,"--deur");vak(41,-51,14,14,"--raam");el(g,"circle",{cx:56,cy:-24,r:1.5,fill:"var(--kozijn)"});vak(27,-65,42,5,"--dak2");vak(28,-3,40,3,"--muur2",lijn);
+  raam(84,-60,62,36,3);raam(190,-60,28,36,1);
+  // De batterij is van buiten niet te zien: daarom gestippeld.
+  const a={fill:"none",stroke:"var(--accu2)","stroke-width":1.5,"stroke-dasharray":"2.6 2"};
+  el(g,"rect",{x:160,y:-50,width:16,height:37,rx:3,...a});el(g,"path",{d:"M164.500 -50v-3.500h7v3.500",...a});
+  if(stand.soc!=null){const h=32*stand.soc/100;el(g,"rect",{x:162.5,y:-15.5-h,width:11,height:h,rx:1.5,fill:"var(--accu)",opacity:.4})}}
+/* Elektriciteitsmast: 56 breed en 120 hoog, met de voet midden op 0,0. */
+function mast(g){
+  const l=(d,w)=>el(g,"path",{d,fill:"none",stroke:"var(--mast)","stroke-width":w,"stroke-linecap":"round","stroke-linejoin":"round"});
+  l("M-15 0L-5 -62V-108L0 -120L5 -108V-62L15 0",2.4);
+  l("M-15 0L10 -31L-7.500 -46L5 -62L-5 -77L5 -92L-5 -108M15 0L-10 -31L7.500 -46L-5 -62L5 -77L-5 -92L5 -108",1.1);
+  l("M-5 -108L-24 -100H24L5 -108M-5 -84L-28 -76H28L5 -84",1.9);
+  [[-24,-100],[24,-100],[-28,-76],[28,-76]].forEach(([x,y])=>{l(`M${x} ${y}v7`,2.2);el(g,"circle",{cx:x,cy:y+8,r:1.8,fill:"var(--mast)"})})}
+function lijnen(svg,tempo){
+  const stil=matchMedia("(prefers-reduced-motion:reduce)").matches;
+  return(d,[kant,kleur],pijl=.5,binnen)=>{
+    if(!binnen)el(svg,"path",{d,fill:"none",stroke:"var(--plane)","stroke-width":8});
+    const p=el(svg,"path",{d,fill:"none",stroke:kleur&&kant?"var("+kleur+")":"var(--axis)","stroke-width":binnen?2.5:3.5,"stroke-linecap":"round",...(binnen?{"stroke-dasharray":"3 5"}:{})});
+    if(!kant)return;
+    const n=p.getTotalLength(),a=p.getPointAtLength(n*pijl),b=p.getPointAtLength(n*pijl+1),hoek=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI+(kant<0?180:0);
+    // Alle balletjes gaan even snel, hoe lang de lijn ook is.
+    if(!stil)(binnen?[.2]:[0,.5]).forEach(f=>{const c=el(svg,"circle",{r:binnen?4:5,fill:"var("+kleur+")",stroke:"var(--plane)","stroke-width":2});
+      el(c,"animateMotion",{path:d,dur:n/tempo+"s",begin:-n/tempo*f+"s",repeatCount:"indefinite",calcMode:"linear",keyPoints:kant>0?"0;1":"1;0",keyTimes:"0;1"})});
+    el(svg,"path",{d:"M-7 -8L8 0L-7 8z",fill:"var("+kleur+")",stroke:"var(--plane)","stroke-width":2,transform:`translate(${a.x} ${a.y}) rotate(${hoek}) scale(${binnen?.8:1})`})};
+}
+/* Tekening: links de mast met het huisverbruik erboven, rechts het huis. De meterkast zit bij de voordeur. */
+function tekenHuis(){
+  const svg=$("lijnen"),nuv=$("nu").getBoundingClientRect(),hv=$("huisv"),pl=$("pil");if(!nuv.width)return;
+  const plek=id=>{const r=$(id).getBoundingClientRect();return{l:r.left-nuv.left,r:r.right-nuv.left,t:r.top-nuv.top,b:r.bottom-nuv.top,x:(r.left+r.right)/2-nuv.left,y:(r.top+r.bottom)/2-nuv.top}};
+  const h=plek("huisv"),k=Object.fromEntries(["zonk","accuk","netk","gask"].filter(k=>!$(k).hidden).map(k=>[k,plek(k)])),ph=pl.offsetHeight,pw=pl.offsetWidth;
+  const boven=k.accuk.b<=h.t+1,B=h.r-h.l,top=h.t+(boven?18:40),grond=boven?h.b-34:Math.min(h.b-50,top+(h.b-top)/2+110),pil=h.l+8,rechts=h.r-14,
+    // Onder de vakken staat het huisverbruik naast het dak, tussen de vakken erboven.
+    hs=boven?Math.min(1.5,(grond-top-6)/164,(rechts-pil-pw-16)/206):Math.min(1.4,(grond-top-ph-24)/164,(rechts-pil)/300),
+    hx=boven?Math.max(pil+pw+16-34*hs,(h.l+rechts+pil+pw-240*hs)/2-B*.12):rechts-240*hs,
+    pilt=boven?Math.max(top,grond-164*hs):grond-164*hs-ph-16,py=pilt+ph/2,ms=Math.min(.95*hs,(grond-pilt-ph-24)/120),mx=h.l+Math.max(32*ms,Math.min((hx-h.l)/2-4*hs,pw/2+8));
+  hv.style.padding=`${pilt-h.t}px ${h.r-pil-pw}px 0 0`;
+  const nu=JSON.stringify([stand,h,ph,pw,k]);if(nu==getekend)return;getekend=nu;
+  svg.replaceChildren();svg.setAttribute("viewBox","0 0 "+nuv.width+" "+nuv.height);
+  el(svg,"ellipse",{cx:h.x,cy:grond+8,rx:B*.5,ry:25,fill:"var(--gras)"});
+  mast(el(svg,"g",{transform:`translate(${mx} ${grond+3}) scale(${ms})`}));
+  // Van het huisverbruik naar het dak: recht opzij, of met een bocht omlaag als het vak hoger hangt dan de nok.
+  const hoog=(grond-py)/hs,sx=pil+pw-4,nok=hx+46*hs,onder=Math.min(pil+pw-20,hx+66*hs);
+  el(svg,"path",{d:!boven?`M${onder} ${pilt+ph-4}V${grond-144*hs}`:hoog<142?`M${sx} ${py}H${hx+Math.max(8,(hoog-78)/2+4)*hs}`:`M${sx} ${py}H${nok-8}Q${nok} ${py} ${nok} ${py+8}V${grond-140*hs}`,fill:"none",stroke:"var(--huis)","stroke-width":3.5});
+  huisje(el(svg,"g",{transform:`translate(${hx} ${grond}) scale(${hs})`}),!!k.zonk);
+  const ax=hx+168*hs,d=hx+48*hs,q=11.5,ky=grond-19*hs,on=ky+q,
+    // Het groene balletje doet drie seconden over zijn weg naar de batterij; de andere lopen even snel.
+    lijn=lijnen(svg,(112*hs-q)/3),R=8,verwijs=(d,c="--axis")=>el(svg,"path",{d,fill:"none",stroke:"var("+c+")","stroke-width":2,"stroke-dasharray":"2 5","stroke-linecap":"round"}),
+    label=(x,y,s,a)=>el(svg,"text",{x,y,"text-anchor":a,style:"font-size:12px;fill:var(--ink2);stroke:var(--gras);stroke-width:3px;paint-order:stroke"},s);
+  if(k.zonk){const c=k.zonk,px=hx+92*hs,dak=grond-136*hs,van=Math.min(c.r-18,px);
+    verwijs(boven?van==px?`M${px} ${c.b}V${dak}`:`M${van} ${c.b}V${c.b+2}Q${van} ${c.b+10} ${van+R} ${c.b+10}H${px-R}Q${px} ${c.b+10} ${px} ${c.b+18}V${dak}`:`M${c.r} ${h.t+12}H${px-R}Q${px} ${h.t+12} ${px} ${h.t+12+R}V${dak}`)}
+  // Van de batterij in het huis omhoog naar het vak Batterij.
+  const bat=grond-56*hs;verwijs(boven?`M${ax} ${k.accuk.b}V${bat}`:`M${k.accuk.l} ${h.t+12}H${ax+R}Q${ax} ${h.t+12} ${ax} ${h.t+12+R}V${bat}`,"--accu2");
+  if(k.gask){const c=k.gask;lijn(c.t>=h.b-1?`M${hx+218*hs} ${c.t}V${grond}`:`M${c.l} ${c.y}H${hx+228*hs}`,stand.gask)}
+  if(k.zonk)lijn(`M${d} ${grond-86*hs}V${ky-q}`,stand.zonk,.45);
+  lijn(`M${mx} ${grond+9}H${d-8}Q${d} ${grond+9} ${d} ${grond+1}V${on}`,stand.netk,.45);
+  lijn(`M${d+q} ${ky}H${hx+158*hs}`,stand.accuk.map((v,i)=>i?v:-v),.5,true);
+  // Meterkast van glas: de voordeur blijft erdoorheen zichtbaar.
+  const g=el(svg,"g",{transform:`translate(${d} ${ky})`}),vlak=a=>el(g,"rect",Object.assign({x:-q,y:-q,width:2*q,height:2*q,rx:6},a));
+  vlak({fill:"var(--glas)",stroke:"var(--ink2)","stroke-width":2.6});vlak({fill:"none",stroke:"#fff","stroke-width":1.2,opacity:.9});
+  el(g,"path",{d:"M2 -10L-6 2H-1L-2 10L6 -2H1z",fill:"#fff",stroke:"#0008","stroke-width":1.2,"paint-order":"stroke",transform:"scale(.85)"});
+  label(d+12,grond+14,"Meterkast");
+  label(mx+19*ms,grond+2,"Net");
+}
+const kijk=new ResizeObserver(()=>tekenHuis());kijk.observe($("nu"));kijk.observe($("huisv"));
+
+/* ---------- opbrengst van de batterij ---------- */
+function toonOpbrengst(t){
+  const o=t.opbrengst,cent=x=>Math.round(x*100)/100,winst=x=>cent(x.bespaard-x.kosten),dg=ts=>datum(ts,{day:"numeric",month:"long"}),per=x=>eur(x)+" per kWh";
+  $("opbr").hidden=!o;$("kb").hidden=!o||!o[t.soort];
+  if(!o)return;
+  const p=o[t.soort],later=o.vanaf>t.van;
+  if(p){$("kbb").textContent=eur(winst(p));$("kbt").textContent="Al verwerkt in het totaal · "+nl(p.ontladen,1)+" kWh ontladen"}
+  const kop=titel(t);$("op").textContent=kop[0].toUpperCase()+kop.slice(1)+(p&&later&&t.soort!="dag"?" (geteld vanaf "+dg(o.vanaf)+")":"");
+  let u="Van deze periode zijn nog geen metingen met prijzen.",som=["","",""];const pct=nl(o.rendement*100)+"%";
+  $("oe").textContent="Rendement batterij: "+pct+(o.rendement_gemeten?" (gemeten)":" (aanname, tot je batterij genoeg heeft geladen om het te meten)");
+  if(p&&p.geteld>=.05){
+    // Toon zoveel decimalen dat kWh × prijs precies op de bedragen ernaast uitkomt.
+    const k=cent(p.geteld),b=[cent(p.bespaard),cent(cent(p.bespaard)-winst(p))],rond=(x,d)=>Math.round(x*10**d)/10**d;
+    const prijzen=d=>{const [w,l]=b.map(x=>rond(x/k,d));return [w,l,rond(w-l,d)]};
+    const klopt=d=>prijzen(d).every((x,i)=>Math.abs(cent(k*x)-[...b,winst(p)][i])<.001);
+    const goed=[2,3,4].find(klopt),d=goed||3,geld=x=>(x<0?"-":"")+"€\u00a0"+nl(Math.abs(x),d),q=prijzen(d);
+    som=q.map(x=>nl(k,2)+" kWh × "+geld(x));
+    // Ook deze deling moet met de getoonde cijfers kloppen; daarom krijgt de laadprijs een decimaal extra.
+    let laad=rond(p.kosten/p.geteld*o.rendement,d+1);if(Math.abs(rond(laad/o.rendement,d)-q[1])>1e-9)laad=rond(q[1]*o.rendement,d+1);
+    u="Laden kostte gemiddeld €\u00a0"+nl(laad,d+1)+" per kWh. Door het verlies wordt dat €\u00a0"+nl(laad,d+1)+" ÷ "+pct+" = "+geld(q[1])+" voor elke kWh die er weer uitkomt."+(winst(p)<0?" Het prijsverschil was te klein om dat verlies goed te maken.":"")+(goed?"":" De prijzen per kWh zijn afgerond.");
+  }else if(p)u=p.geladen>=.05?"Er is alleen geladen, niet ontladen. De opbrengst komt pas als je deze stroom gebruikt.":"De batterij is in deze periode niet gebruikt.";
+  if(p&&p.ontladen-p.geteld>=.05)u+=" Van "+kWh(p.ontladen-p.geteld)+" ontladen stroom is de laadprijs niet bekend. Die telt niet mee.";
+  $("or").replaceChildren(...(p?[["Ontladen: zoveel had deze stroom anders gekost",som[0],eur(cent(p.bespaard))],["Laden, met "+pct+" rendement",som[1],eur(winst(p)-cent(p.bespaard))],["Opbrengst",som[2],eur(winst(p))]]:[]).map(regel));
+  $("ou").textContent=u;
+  const tb=$("ot");tb.replaceChildren();
+  const rij=(c,e)=>{const r=tb.insertRow();c.forEach(x=>{const d=document.createElement(e);d.textContent=x;r.append(d)})};
+  rij(["Periode","Geladen","Verloren","Ontladen","Opbrengst"],"th");
+  for(const [s,x] of ["dag","week","maand","jaar"].map(s=>[s,o[s]]))if(x)
+    rij([s=="dag"?datum(x.van,{weekday:"long",day:"numeric",month:"long"}):s=="week"?"Week van "+dg(x.van):s=="maand"?datum(x.van,{month:"long",year:"numeric"}):datum(x.van,{year:"numeric"}),nl(x.geladen,1)+" kWh",nl(x.geladen*(1-o.rendement),1)+" kWh",nl(x.ontladen,1)+" kWh",eur(winst(x))],"td");
+  const nu=laatste&&laatste.pr?laatste.pr.nu:null,k=o.voorraad_kwh,g=k>=.05?o.voorraad_kosten/k:null;
+  $("ov").textContent=g==null?"Er zit nu geen stroom in waarvan de laadprijs bekend is.":"Er zit nog "+kWh(k)+" bruikbare stroom in waarvan de laadprijs bekend is. Die heeft "+eur(o.voorraad_kosten)+" gekost. Ontladen levert dus iets op zolang de stroomprijs hoger is dan "+per(g)+"."+(nu==null?"":" De prijs is nu "+eur(nu)+".");
+  $("oh").replaceChildren(...["Het bedrag is al verwerkt in je stroomkosten: je hoefde minder dure stroom te kopen. Tel het er dus niet nog eens bij op.",
+    "Van elke kWh die je laadt, komt ongeveer "+nl(o.rendement,2)+" kWh er weer uit. "+(o.rendement_gemeten?"Dat blijkt uit de tellers van je batterij.":"Dat is een schatting, tot je batterij genoeg heeft geladen om het te meten."),
+    "Laden van het net telt tegen de totaalprijs van dat uur. Laden met zonnestroom kost wat je anders voor terugleveren had gekregen.",
+    "Stroom die nog in de batterij zit, telt pas mee als je hem gebruikt. Op een dag met alleen laden is de opbrengst daarom € 0,00.",
+    "De app telt vanaf "+datum(o.vanaf,{day:"numeric",month:"long",year:"numeric"})+". Daarvoor zijn er geen metingen met prijzen."].map(x=>{const l=document.createElement("li");l.textContent=x;return l}))}
+const regel=r=>{const d=document.createElement("div");r.forEach(t=>{const x=document.createElement("span");x.textContent=t;d.append(x)});return d};
+
+/* ---------- stroomprijs in het vak van het net ---------- */
+function toonKosten(k,s){
+  $("kosten").hidden=!k;if(!k)return;
+  const rij=(...r)=>regel(r);
+  $("kr").replaceChildren(rij("Levering",kWh(k.kwh),eur(k.levering)),rij("Teruglevering",kWh(s.levering_kwh),eur(-k.teruglevering)),rij("Energiebelasting","",eur(k.belasting)),rij("Vaste kosten","",eur(k.vast)),rij("Totaal","",eur(k.totaal)));
+  $("kk").textContent="Stroomkosten"+(k.vanaf?" vanaf "+datum(k.vanaf,{day:"numeric",month:"long"}):"")+(k.onvolledig?" (deels bekend)":"")}
+function toonPrijs(){const p=laatste&&laatste.pr,n=$("netp");n.hidden=!p||(p.nu==null&&!p.fout);if(!p)return;
+  n.className=p.nu!=null?"":"label";n.replaceChildren(...(p.nu!=null?["Totaalprijs nu ",eur(p.nu)+" per kWh"]:[p.fout||""]).map((t,i)=>{const x=document.createElement(i?"b":"span");x.textContent=t;return x}))}
+
+/* ---------- gas, alleen met een P1-meter die gas doorgeeft ---------- */
+async function laadGas(){
+  const g=live&&live.p1.data?live.p1.data.gas_m3:null;if(live&&live.p1.via_batterij){$("gask").hidden=true;$("nu").classList.remove("metgas")}if(g==null||live.bezig)return;
+  try{const t=await api("/api/totalen?soort=dag&dag="+iso(new Date()));$("gasv").textContent=m3(t.totaal.gas_m3);$("gass").textContent="Meterstand: "+nl(g)+" m³";
+    $("gask").hidden=false;$("nu").classList.add("metgas");tekenHuis()}catch(e){}}
+
+/* ---------- zonne-opwek deze maand en dit jaar ---------- */
+let zonov=null;
+function toonZon(){
+  if(!zonov)return;const k=$("zono"),v=x=>x==null?"–":nl(x,x<100?1:0)+" kWh",mist=[];
+  k.replaceChildren(...[["Deze maand",zonov.maand],["Dit jaar",zonov.jaar]].map(([n,z])=>{const d=document.createElement("div"),s=document.createElement("span"),b=document.createElement("b");d.className="feit";d.style.cssText="flex-wrap:wrap;gap:0 6px";s.textContent=n;b.textContent=v(z.kwh);d.append(s,b);if(z.onvolledig&&!z.aangevuld)mist.push(z);return d}));
+  if(mist.length){const p=document.createElement("div"),b=document.createElement("button");p.className="label";p.textContent="Geteld vanaf "+datum(mist[0].vanaf,{day:"numeric",month:"long"})+".";b.textContent="Aanvullen";b.style.marginTop="8px";b.onclick=()=>openInst("zb");k.append(p,b)}
+  $("zb").hidden=!(zonov.maand.onvolledig||zonov.jaar.onvolledig);$("zbm").hidden=!zonov.maand.onvolledig;$("zbj").hidden=!zonov.jaar.onvolledig}
+async function laadZon(){if(!(live&&live.zon&&live.zon.ingesteld)||live.bezig){$("zb").hidden=true;return}try{zonov=await api("/api/zon");toonZon()}catch(e){}}
+function getal(id,eenheid){
+  let t=$(id).value.replace(/\s|kwh|mwh/gi,"");if(!t||$(id).parentNode.hidden)return null;const m=$(eenheid).value=="MWh";
+  // 2.310 is in kWh een duizendtal; in MWh is een punt juist de komma.
+  t=t.includes(",")||(!m&&/^\d{1,3}(\.\d{3})+$/.test(t))?t.replace(/\./g,"").replace(",","."):t;
+  if(!/^\d+(\.\d+)?$/.test(t))throw new Error("Vul een getal in, bijvoorbeeld 42,5.");return+t*(m?1000:1)}
+
+/* ---------- batterijdetails ---------- */
+const opDetails=()=>location.hash=="#batterij";
+function feiten(titel,rijen,noot){
+  const k=document.createElement("div");k.className="kaart";const h=document.createElement("h2");h.textContent=titel;h.style.marginBottom="8px";k.append(h);
+  rijen.forEach(([l,w])=>{const d=document.createElement("div"),s=document.createElement("span"),b=document.createElement("b");d.className="feit";s.textContent=l;b.textContent=w==null?"Niet doorgegeven":w;if(w==null)b.style.cssText="font-weight:400;color:var(--ink2)";d.append(s,b);k.append(d)});
+  [noot].flat().filter(Boolean).forEach(t=>{const p=document.createElement("p");p.className="noot";p.textContent=t;k.append(p)});return k}
+async function laadDetails(){
+  let r;try{r=await api("/api/batterij")}catch(e){$("dmeld").replaceChildren(melding(e.fout||"Geen verbinding met de NAS.","var(--crit)"));return}
+  $("dmeld").replaceChildren(...(r.ingesteld?[]:[melding("Verbind eerst de batterij bij Instellingen.")]));
+  if(!r.ingesteld){$("dkaarten").replaceChildren();return}
+  const d=r.details,met=(v,f)=>v==null?null:f(v),k1=v=>nl(v,1)+" kWh",V=v=>nl(v,1)+" V",gr=v=>nl(v,1)+" °C";
+  const buiten=(d.spanning||[]).some(v=>v<207||v>253);
+  $("dkaarten").replaceChildren(
+    feiten("Batterij sinds ingebruikname",[["Geladen",met(d.geladen_kwh,k1)],["Ontladen",met(d.ontladen_kwh,k1)],
+      ["Rendement",d.rendement!=null?"ongeveer "+nl(d.rendement)+"%":d.rendement_vanaf_kwh!=null&&d.geladen_kwh<d.rendement_vanaf_kwh?"Nog te vroeg":null],["Volledige laadbeurten (schatting)",met(d.cycli,v=>nl(v))]],
+      [d.rendement==null&&d.rendement_vanaf_kwh!=null&&d.geladen_kwh<d.rendement_vanaf_kwh?"Het rendement verschijnt zodra er ongeveer "+nl(d.rendement_vanaf_kwh)+" kWh is geladen. Eerder is het te onnauwkeurig.":d.rendement!=null?"Van elke 100 kWh die je laadt, krijg je ongeveer "+nl(d.rendement)+" kWh terug. De rest gaat verloren, vooral als warmte.":"",
+       d.cycli!=null?"Laadbeurten: "+nl(d.ontladen_kwh)+" kWh ontladen, gedeeld door de capaciteit van "+k1(d.capaciteit_kwh)+", is ongeveer "+nl(d.cycli)+" keer helemaal vol en weer leeg. Twee keer half telt dus als één keer. Het is een schatting, omdat de capaciteit in de loop van de tijd verandert.":""]),
+    feiten("Slijtage",[["Capaciteit nu",met(d.capaciteit_kwh,k1)],["Capaciteit nieuw",met(d.ontwerp_kwh,k1)],["Overgebleven capaciteit",met(d.capaciteit_pct,v=>nl(v)+"%")],["Gezondheid volgens de batterij zelf",met(d.conditie,v=>nl(v)+"%")],["Aantal batterijmodules",met(d.modules,v=>nl(v))],["Softwareversie van de batterij",d.bms_versie]],"Een batterij kan met de jaren steeds minder stroom opslaan. Hier zie je hoeveel er nog over is."),
+    feiten("Cellen",[["Laadniveau tijdens deze meting",met(d.soc,v=>nl(v)+"%")],["Hoogste celspanning",met(d.cel_max_mv,v=>nl(v)+" mV")],["Laagste celspanning",met(d.cel_min_mv,v=>nl(v)+" mV")],["Verschil in celspanning",met(d.cel_verschil_mv,v=>nl(v)+" mV")],["Hoogste temperatuur",met(d.temperatuur_max,gr)],["Laagste temperatuur",met(d.temperatuur_min,gr)],["Verschil in temperatuur",met(d.temperatuur_verschil,gr)]],
+      "Hoe kleiner het verschil in celspanning, hoe gelijkmatiger de batterij werkt. Als de batterij bijna leeg of bijna vol is, is het verschil altijd wat groter."),
+    feiten("Stroomnet",[...((d.spanning||[]).length?d.spanning.map((v,i)=>[d.spanning.length>1?"Netspanning fase "+(i+1):"Netspanning",V(v)]):[["Netspanning",null]]),["Afgenomen",met(d.net_afname_kwh,k1)],["Teruggeleverd",met(d.net_levering_kwh,k1)]],
+      (buiten?"Let op: de netspanning hoort tussen 207 en 253 V te liggen en valt daar nu buiten. ":"De netspanning hoort tussen 207 en 253 V te liggen. ")+"Afgenomen en teruggeleverd heeft de batterij zelf bijgehouden. Dat zijn andere getallen dan op je slimme meter."));
+}
+function toonPagina(){const d=opDetails();$("hoofd").hidden=d;$("details").hidden=!d;$("cijfers").hidden=d;if(d)$("opbr").hidden=true;if(d)laadDetails();else teken();scrollTo(0,0)}
+bij(window,"hashchange",toonPagina);
+elke(15000,()=>{if(!document.hidden&&opDetails())laadDetails()});
+
+/* ---------- periode ---------- */
+function schuif(n){const d=new Date(dag);if(soort=="dag")d.setDate(d.getDate()+n);else if(soort=="week")d.setDate(d.getDate()+7*n);else if(soort=="maand"){d.setDate(1);d.setMonth(d.getMonth()+n)}else{d.setDate(1);d.setFullYear(d.getFullYear()+n)}return d}
+function titel(t){const e=t.tot-7200;
+  if(soort=="dag")return datum(t.van,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  if(soort=="week")return datum(t.van,{day:"numeric",month:"short"})+" t/m "+datum(e,{day:"numeric",month:"short",year:"numeric"});
+  return datum(t.van,soort=="maand"?{month:"long",year:"numeric"}:{year:"numeric"})}
+async function laad(){
+  const mijn=++volg;laadZon();laadGas();
+  document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s==soort));
+  try{
+    const q="dag="+iso(dag), [t,v,pr]=await Promise.all([api("/api/totalen?soort="+soort+"&"+q),soort=="dag"?api("/api/verloop?"+q):null,api("/api/prijzen?"+q).catch(()=>null)]);
+    if(mijn!=volg)return;
+    laatste={t,v,soort,pr}; if(!pr||!pr.morgen.length)morgen=false; toonPrijs(); teken();
+  }catch(e){if(mijn==volg)$("periode").textContent=e.fout||"Geen verbinding met de NAS"}
+}
+function teken(){
+  if(!laatste||opDetails())return;
+  const {t,v,pr}=laatste, nu=Date.now()/1000, s=t.totaal, k=t.vakjes;
+  $("periode").textContent=titel(t);
+  $("verder").disabled=t.tot>nu; $("vandaag").disabled=t.van<=nu&&t.tot>nu;
+  $("terug").disabled=!!(live&&live.eerste_dag&&iso(new Date(t.van*1000))<=live.eerste_dag);
+  const mz=!!(live&&live.zon&&live.zon.ingesteld)||(!geenZon()&&s.opwek_kwh!=null);
+  const hz=[s.afname_kwh,s.levering_kwh,s.geladen_kwh,s.ontladen_kwh].some(x=>x==null)?null:s.afname_kwh-s.levering_kwh+s.ontladen_kwh-s.geladen_kwh;
+  $("tot").classList.toggle("metzon",mz);
+  $("tot").replaceChildren(...[...(mz?[["Zonne-opwek",kWh(s.opwek_kwh)],["Zelf gebruikte zonnestroom",s.zelf_kwh==null?"–":kWh(s.zelf_kwh)+(s.zelf_pct==null?"":" ("+nl(s.zelf_pct)+"%)")],["Huisverbruik",kWh(s.huis_kwh)]]:hz==null||hz<0?[]:[[huisnaam(),kWh(hz)]]),...(t.kosten?[]:[["Van het net",kWh(s.afname_kwh)],["Teruggeleverd",kWh(s.levering_kwh)]]),["Batterij geladen",kWh(s.geladen_kwh)],["Batterij ontladen",kWh(s.ontladen_kwh)],...(s.gas_m3==null?[]:[["Gas",m3(s.gas_m3)]])].map(([l,w])=>{const d=document.createElement("div");d.innerHTML='<div class="label"></div><div class="waarde"></div>';d.children[0].textContent=l;d.children[1].textContent=w;return d}));
+  const uitleg=[];
+  if(t.zon_vanaf)uitleg.push("Huisverbruik en zelf gebruikte zonnestroom tellen vanaf "+datum(t.zon_vanaf,{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})+", toen je zonnepanelen werden gekoppeld.");
+  if(t.opwek_aangevuld)uitleg.push("De zonne-opwek van vóór het koppelen komt uit de cijfers die je uit de SolarEdge-app hebt ingevuld.");
+  if(t.kosten&&s.levering_kwh>=.005&&new Date(t.van*1000).getFullYear()<2027)uitleg.push("Teruglevering staat bij de stroomkosten op € 0,00. In 2026 wordt die pas op je jaarafrekening verrekend met je verbruik (salderen).");
+  if(t.kosten&&t.kosten.onvolledig)uitleg.push("Van een deel van de uren is geen stroomprijs bekend. Die uren tellen niet mee in de stroomkosten.");
+  toonKosten(t.kosten,s);toonOpbrengst(t);
+  const g=$("grafieken"), breedbeeld=matchMedia("(min-width:1000px) and (orientation:landscape)").matches;
+  g.style.minHeight=g.offsetHeight+"px"; // anders verspringt de pagina bij het verversen
+  const grafieken=()=>{g.replaceChildren();
+  if(v&&pr&&pr.uren.length)prijsKaart(g,pr);
+  if(v){
+    const f=stromen(v,mz);
+    stapel(kaart(g,"Waar gaat de stroom naartoe? (W)",f.naar.map(([n,,c])=>[n,c]),true,f.noot),v,f.punten,f.naar);
+    stapel(kaart(g,"Waar komt de stroom vandaan? (W)",f.van.map(([n,,c])=>[n,c]),true),v,f.punten,f.van);
+    lijn(kaart(g,"Laadniveau (%)"),v,[["Laadniveau",3,"--accu"]],x=>nl(x)+"%",[0,100]);
+  }
+  staaf(kaart(g,"Net (kWh)",[["Afname","--afname"],["Terug","--levering"]]),k,"afname_kwh","levering_kwh",["Afname","Teruglevering"],["--afname","--levering"],kWh);
+  if(mz)staaf(kaart(g,"Zon en huis (kWh)",[["Zon","--zon"],["Huis","--huis"]]),k,"opwek_kwh","huis_kwh",["Zonne-opwek","Huisverbruik"],["--zon","--huis"],kWh);
+  staaf(kaart(g,"Batterij (kWh)",[["Geladen","--accu"],["Ontladen","--ontl"]]),k,"geladen_kwh","ontladen_kwh",["Geladen","Ontladen"],["--accu","--ontl"],kWh);
+  if(s.gas_m3!=null)staaf(kaart(g,"Gas (m³)",null,!v&&!mz),k,"gas_m3",null,["Gas"],["--gas"],m3);
+  };
+  H=200;
+  if(breedbeeld){
+    // Bij een dag elke grote grafiek op een eigen rij en de kleine samen. Zo hoog als het scherm toelaat.
+    const vast=matchMedia("(min-width:1200px) and (min-height:860px)").matches,klein=!vast&&g.clientWidth<900?2:3+(mz?1:0)+(s.gas_m3!=null?1:0);
+    g.style.gridTemplateColumns="repeat("+(v?klein:1)+",minmax(0,1fr))";
+    g.style.minHeight="";grafieken();
+    const onder=g.getBoundingClientRect(),groot=g.querySelectorAll(".breed").length,aantal=v?groot+Math.ceil((g.children.length-groot)/klein):g.children.length;
+    H=Math.floor(Math.max(vast?84:120,Math.min(400,200+(innerHeight-(vast?12:20)-onder.bottom-scrollY)/aantal)));
+  }else g.style.gridTemplateColumns="";
+  grafieken();
+  g.style.minHeight="";
+  $("tdlgt").textContent="Cijfers van "+titel(t);
+  $("uitleg").replaceChildren(...uitleg.map(u=>{const p=document.createElement("p");p.textContent=u;return p}));
+  const tb=$("tabel"); tb.replaceChildren();
+  const rij=(c,el)=>{const r=tb.insertRow();c.forEach(x=>{const e=document.createElement(el);e.textContent=x;r.append(e)})};
+  rij(["Periode",...(mz?["Zonne-opwek kWh","Huisverbruik kWh"]:[]),"Afname kWh","Teruglevering kWh","Geladen kWh","Ontladen kWh","Gas m³"],"th");
+  k.filter(x=>x.ts<nu).forEach(x=>rij([vak(x.ts)+(x.geschat?" (geschat)":""),...[...(mz?["opwek_kwh","huis_kwh"]:[]),"afname_kwh","levering_kwh","geladen_kwh","ontladen_kwh","gas_m3"].map(c=>nl(x[c],2))],"td"));
+}
+const vak=ts=>soort=="dag"?datum(ts,{hour:"2-digit",minute:"2-digit"}):soort=="jaar"?datum(ts,{month:"long"}):datum(ts,{weekday:"short",day:"numeric",month:"short"});
+const vakKort=(ts,i,smal)=>soort=="dag"?(new Date(ts*1000).getHours()%(smal?12:6)?"":datum(ts,{hour:"2-digit",minute:"2-digit"})):soort=="week"?datum(ts,{weekday:"short"}):soort=="maand"?((i%7)?"":String(i+1)):datum(ts,{month:"narrow"});
+
+/* ---------- grafieken ---------- */
+const NS="http://www.w3.org/2000/svg", L=48, B=22, T=10;
+let H=200;
+function el(ouder,naam,a,tekst){const e=document.createElementNS(NS,naam);for(const k in a)e.setAttribute(k,a[k]);if(tekst!=null)e.textContent=tekst;ouder.append(e);return e}
+function kaart(g,naam,leg,breed,noot){
+  const k=document.createElement("div");k.className="kaart"+(breed?" breed":"");k.innerHTML='<div class="kop"><h2></h2><div class="leg"></div></div>';k.querySelector("h2").textContent=naam;
+  (leg||[]).forEach(([n,c])=>{const s=document.createElement("span"),i=document.createElement("i");i.style.background="var("+c+")";s.append(i,n);k.querySelector(".leg").append(s)});
+  g.append(k);const w=Math.max(120,k.clientWidth-parseFloat(getComputedStyle(k).paddingLeft)*2);
+  const svg=el(k,"svg",{viewBox:"0 0 "+w+" "+H,height:H,role:"img","aria-label":naam+". De cijfers staan ook onder de knop Cijfers als tabel."});svg.w=w;
+  if(noot){const p=document.createElement("p");p.className="noot";p.textContent=noot;k.append(p)}return svg}
+function schaal(min,max){
+  if(max-min<1e-9)max=min+1; const ruw=(max-min)/4,p=10**Math.floor(Math.log10(ruw)),st=[1,2,2.5,5,10].map(x=>x*p).find(x=>x>=ruw);
+  const a=Math.floor(min/st+1e-9)*st,b=Math.ceil(max/st-1e-9)*st,t=[];for(let x=a;x<=b+st/2;x+=st)t.push(Math.abs(x)<st/1e6?0:x);
+  const d=st>=1&&st%1==0?0:st>=.1&&(st*10)%1<1e-6?1:2; return{a,b,t,d,y:v=>T+(b-v)/(b-a)*(H-T-B)}}
+function assen(svg,s){s.t.forEach(v=>{el(svg,"line",{x1:L,x2:svg.w,y1:s.y(v),y2:s.y(v),stroke:v==0?"var(--axis)":"var(--grid)"});el(svg,"text",{x:L-8,y:s.y(v)+4,"text-anchor":"end"},nl(s.abs?Math.abs(v):v,s.d))})}
+function leegtekst(svg){el(svg,"text",{x:(L+svg.w)/2,y:H/2,"text-anchor":"middle"},"Nog geen gegevens in deze periode")}
+function tip(e,kop,regels){
+  const t=$("tip");t.replaceChildren();const k=document.createElement("div");k.textContent=kop;k.style.color="var(--ink2)";t.append(k);
+  regels.forEach(([n,w])=>{const d=document.createElement("div"),b=document.createElement("b");b.textContent=w;d.append(b," "+n);t.append(d)});
+  t.style.visibility="visible";const r=t.getBoundingClientRect();
+  t.style.left=Math.max(8,Math.min(innerWidth-r.width-8,e.clientX+14))+"px";t.style.top=Math.max(8,e.clientY-r.height-14)+"px"}
+const weg=()=>$("tip").style.visibility="hidden";
+function volgMuis(svg,op,uit){
+  const h=e=>{const r=svg.getBoundingClientRect();op(e,(e.clientX-r.left)*svg.w/r.width)};
+  svg.addEventListener("pointermove",h);svg.addEventListener("pointerdown",h);svg.addEventListener("pointerleave",()=>{weg();uit()})}
+/* Alles wat binnenkomt (net, zon, ontladen) gaat ook ergens heen (huis, laden, teruglevering). */
+function stromen(v,mz){
+  const accu=v.punten.some(r=>r[2]!=null)||(live&&live.batterij.ingesteld);let gemist=false,over=false;
+  const punten=v.punten.filter(r=>r[1]!=null&&(!accu||r[2]!=null)).map(r=>{
+    const net=r[1],b=r[2]||0,zon=r[4],h=net-b+(zon||0),p={ts:r[0],zonder:zon==null};
+    p.net=Math.max(0,net);p.terug=Math.max(0,-net);p.laden=Math.max(0,b);p.ontladen=Math.max(0,-b);
+    // Zonder meting van de panelen is alleen huis min zon bekend. Onder nul is dat zonnestroom die het huis niet nodig had.
+    p.huis=Math.max(0,h);p.zon=zon==null?Math.max(0,-h):zon;
+    if(zon==null&&!geenZon()){gemist=true;if(p.zon>=15)over=true}
+    return p});
+  const huis=mz?"Huisverbruik":huisnaam();
+  return{punten,naar:[[huis,"huis","--huis"],...(accu?[["Batterij laden","laden","--accu"]]:[]),["Teruglevering aan het net","terug","--levering"]],
+    van:[["Van het net","net","--afname"],...(mz||over?[[mz?"Zonnepanelen":"Zonnestroom die over was","zon","--zon"]]:[]),...(accu?[["Batterij ontladen","ontladen","--ontl"]]:[])],
+    noot:!gemist?"":mz?"Waar metingen van je zonnepanelen ontbreken, zie je je huisverbruik min je zonnestroom."
+      :"Huis min zon is in het donker gewoon je huisverbruik. Overdag is het je huisverbruik min wat je zonnepanelen leveren. Koppel je zonnepanelen bij Instellingen, dan zie je altijd je echte huisverbruik. Heb je geen zonnepanelen? Geef dat daar ook aan."}}
+function stapel(svg,v,p,reeksen){
+  if(!p.length)return leegtekst(svg);
+  const som=r=>reeksen.reduce((a,[,c])=>a+r[c],0),s=schaal(0,Math.max(...p.map(som))),x=ts=>L+(ts-v.van)/(v.tot-v.van)*(svg.w-L-4);
+  assen(svg,s);
+  for(let ts=v.van;ts<v.tot;ts+=3600)if(new Date(ts*1000).getHours()%(svg.w<300?12:6)==0)el(svg,"text",{x:x(ts),y:H-4,"text-anchor":ts==v.van&&svg.w>=300?"start":"middle"},datum(ts,{hour:"2-digit",minute:"2-digit"}));
+  const delen=[];p.forEach(r=>{const d=delen[delen.length-1];d&&r.ts-d[d.length-1].ts<=3*v.stap?d.push(r):delen.push([r])});
+  const onder=new Map(p.map(r=>[r,0]));
+  reeksen.forEach(([,c,kleur])=>{
+    delen.forEach(d=>{if(!d.some(r=>r[c]>0))return;
+      const eind=d[d.length-1],rand=[...d.map(r=>[x(r.ts),onder.get(r),onder.get(r)+r[c]]),[Math.min(x(eind.ts+v.stap),svg.w-4),onder.get(eind),onder.get(eind)+eind[c]]];
+      el(svg,"path",{d:"M"+rand.map(([a,,b])=>a.toFixed(1)+" "+s.y(b).toFixed(1)).join("L")+"L"+rand.reverse().map(([a,b])=>a.toFixed(1)+" "+s.y(b).toFixed(1)).join("L")+"Z",fill:"var("+kleur+")"})});
+    p.forEach(r=>onder.set(r,onder.get(r)+r[c]))});
+  const kruis=el(svg,"line",{y1:T,y2:H-B,stroke:"var(--ink2)",visibility:"hidden"});
+  volgMuis(svg,(e,mx)=>{const r=p.reduce((a,b)=>Math.abs(x(b.ts)-mx)<Math.abs(x(a.ts)-mx)?b:a);
+    kruis.setAttribute("x1",x(r.ts));kruis.setAttribute("x2",x(r.ts));kruis.setAttribute("visibility","visible");
+    tip(e,datum(r.ts,{hour:"2-digit",minute:"2-digit"}),[...reeksen.map(([n,c])=>[c=="huis"&&r.zonder?huisnaam():c=="zon"&&r.zonder?"Zonnestroom die over was":n,W(r[c])]),["Samen",W(som(r))]])},()=>kruis.setAttribute("visibility","hidden"));
+}
+/* Stroomprijs per uur; het uur van nu, het goedkoopste en het duurste krijgen een bedrag. */
+let morgen=false;
+const uurtekst=ts=>datum(ts,{hour:"2-digit",minute:"2-digit"})+" tot "+datum(ts+3600,{hour:"2-digit",minute:"2-digit"});
+// Elke keuze: naam, plaats in de rij van een uur, uitleg onder de grafiek.
+const PRIJZEN=[["Beursprijs",3,"De kale beursprijs, zonder btw."],["All-in",2,"Leveringsprijs: beursprijs, btw en inkoopvergoeding samen. Energiebelasting zit er niet in."],["Totaalprijs",1,"Beursprijs, btw, inkoopvergoeding en energiebelasting samen. Vaste kosten zitten er niet in."]];
+let prijskeuze="Totaalprijs";try{prijskeuze=localStorage.getItem("prijskeuze")||prijskeuze}catch(e){}
+function prijsKaart(g,pr){
+  const [,kol,noot]=PRIJZEN.find(x=>x[0]==prijskeuze)||PRIJZEN[2],p=(morgen?pr.morgen:pr.uren).map(r=>[r[0],r[kol]]),lo=p.reduce((a,b)=>b[1]<a[1]?b:a),ho=p.reduce((a,b)=>b[1]>a[1]?b:a);
+  const svg=kaart(g,"Stroomprijs "+(morgen?"morgen ":"")+"(euro per kWh)",null,true,noot),leg=svg.parentNode.querySelector(".leg"),s=document.createElement("span");
+  s.textContent="Goedkoopst "+uurtekst(lo[0]);
+  const keus=document.createElement("div");keus.className="tabs prijskeus";keus.setAttribute("role","group");keus.setAttribute("aria-label","Soort prijs");
+  keus.append(...PRIJZEN.map(([n,k])=>{const b=document.createElement("button");b.textContent=n;b.setAttribute("aria-pressed",k==kol);b.onclick=()=>{prijskeuze=n;try{localStorage.setItem("prijskeuze",n)}catch(e){}teken()};return b}));
+  leg.style.alignItems="center";leg.append(s,keus);
+  if(pr.morgen.length){const b=document.createElement("button");b.textContent=morgen?"‹ Vandaag":"Morgen ›";b.style.cssText="padding:4px 12px;min-height:34px;margin:-6px 0";b.onclick=()=>{morgen=!morgen;teken()};leg.append(b)}
+  const as=schaal(Math.min(0,lo[1]*1.15),Math.max(0,ho[1]*1.12)),b=(svg.w-L-4)/p.length,nu=Date.now()/1000;
+  as.t.forEach(v=>{el(svg,"line",{x1:L,x2:svg.w,y1:as.y(v),y2:as.y(v),stroke:v==0?"var(--axis)":"var(--grid)"});el(svg,"text",{x:L-8,y:as.y(v)+4,"text-anchor":"end"},nl(v,2))});
+  const tekst=[];
+  p.forEach(([ts,v],i)=>{const x=L+i*b+1,w=Math.max(2,b-3),y0=as.y(0),y=as.y(v),t=v<0?-1:1,q=Math.min(4,Math.abs(y0-y),w/2),actief=ts<=nu&&nu<ts+3600;
+    el(svg,"path",{d:`M${x} ${y0}V${y+t*q}Q${x} ${y} ${x+q} ${y}H${x+w-q}Q${x+w} ${y} ${x+w} ${y+t*q}V${y0}Z`,fill:actief?"var(--afname)":"color-mix(in srgb,var(--afname) 34%,var(--surface))"});
+    if(new Date(ts*1000).getHours()%6==0)el(svg,"text",{x:L+i*b,y:H-4,"text-anchor":i?"middle":"start"},datum(ts,{hour:"2-digit",minute:"2-digit"}));
+    if(actief||ts==lo[0]||ts==ho[0])tekst.push([x+w/2,Math.min(y,y0)-6,(actief?"Nu ":ts==lo[0]?"Laagst ":"Hoogst ")+eur(v),actief])});
+  // Het bedrag van nu gaat voor als twee teksten over elkaar zouden vallen.
+  tekst.sort((a,b)=>b[3]-a[3]).filter((a,i,l)=>!l.slice(0,i).some(c=>Math.abs(c[0]-a[0])<88&&Math.abs(c[1]-a[1])<16))
+    .forEach(([x,y,t])=>el(svg,"text",{x:Math.max(L+40,Math.min(svg.w-42,x)),y,"text-anchor":"middle",style:"fill:var(--ink);font-weight:600;paint-order:stroke;stroke:var(--surface);stroke-width:4px"},t));
+  volgMuis(svg,(e,mx)=>{const r=p[Math.max(0,Math.min(p.length-1,Math.floor((mx-L)/b)))];tip(e,uurtekst(r[0]),[["per kWh","€\u00a0"+nl(r[1],3)]])},()=>{});
+}
+function lijn(svg,v,reeksen,fmt,vast){
+  const p=v.punten.filter(r=>reeksen.some(([,i])=>r[i]!=null)); if(!p.length)return leegtekst(svg);
+  const alle=p.flatMap(r=>reeksen.map(([,i])=>r[i])).filter(x=>x!=null), s=vast?schaal(...vast):schaal(Math.min(0,...alle),Math.max(0,...alle));
+  const x=ts=>L+(ts-v.van)/(v.tot-v.van)*(svg.w-L-4); assen(svg,s);
+  for(let ts=v.van;ts<v.tot;ts+=3600)if(new Date(ts*1000).getHours()%(svg.w<300?12:6)==0)el(svg,"text",{x:x(ts),y:H-4,"text-anchor":ts==v.van&&svg.w>=300?"start":"middle"},datum(ts,{hour:"2-digit",minute:"2-digit"}));
+  reeksen.forEach(([,i,c])=>{let d="",vorig=null;p.forEach(r=>{if(r[i]==null)return;d+=(vorig!=null&&r[0]-vorig<=3*v.stap?"L":"M")+x(r[0]).toFixed(1)+" "+s.y(r[i]).toFixed(1);vorig=r[0]});el(svg,"path",{d,fill:"none",stroke:"var("+c+")","stroke-width":2,"stroke-linejoin":"round","stroke-linecap":"round"})});
+  const kruis=el(svg,"line",{y1:T,y2:H-B,stroke:"var(--ink2)",visibility:"hidden"}), stip=reeksen.map(([,,c])=>el(svg,"circle",{r:5,fill:"var("+c+")",stroke:"var(--surface)","stroke-width":2,visibility:"hidden"}));
+  volgMuis(svg,(e,mx)=>{const r=p.reduce((a,b)=>Math.abs(x(b[0])-mx)<Math.abs(x(a[0])-mx)?b:a);
+    kruis.setAttribute("x1",x(r[0]));kruis.setAttribute("x2",x(r[0]));kruis.setAttribute("visibility","visible");
+    reeksen.forEach(([,i],n)=>{if(r[i]!=null){stip[n].setAttribute("cx",x(r[0]));stip[n].setAttribute("cy",s.y(r[i]))}stip[n].setAttribute("visibility",r[i]==null?"hidden":"visible")});
+    tip(e,datum(r[0],{hour:"2-digit",minute:"2-digit"}),reeksen.map(([n,i])=>[n,fmt(r[i])]))},()=>[kruis,...stip].forEach(e=>e.setAttribute("visibility","hidden")));
+}
+function staaf(svg,k,op,neer,namen,kleuren,fmt){
+  if(!k.some(r=>r[op]!=null||(neer&&r[neer]!=null)))return leegtekst(svg);
+  const s=schaal(neer?-Math.max(...k.map(r=>r[neer]||0)):0,Math.max(...k.map(r=>r[op]||0))); s.abs=!!neer;
+  assen(svg,s);
+  const b=(svg.w-L)/k.length, w=Math.min(24,Math.max(2,b-2));
+  const licht=el(svg,"rect",{y:T,width:b,height:H-T-B,fill:"var(--grid)",opacity:.5,visibility:"hidden"});
+  k.forEach((r,i)=>{const x=L+i*b+(b-w)/2;
+    [[r[op],1,kleuren[0]],[neer&&r[neer],-1,kleuren[1]]].forEach(([v,t,c])=>{if(!v)return;const y0=s.y(0),y1=s.y(v*t),h=Math.abs(y1-y0),q=Math.min(4,h,w/2);if(h<.4)return;
+      el(svg,"path",{d:`M${x} ${y0}V${y1+t*q}Q${x} ${y1} ${x+q} ${y1}H${x+w-q}Q${x+w} ${y1} ${x+w} ${y1+t*q}V${y0}Z`,fill:"var("+c+")",opacity:r.geschat?.5:1})});
+    const l=vakKort(r.ts,i,svg.w<300);if(l)el(svg,"text",{x:L+i*b+b/2,y:H-4,"text-anchor":"middle"},l)});
+  volgMuis(svg,(e,mx)=>{const i=Math.max(0,Math.min(k.length-1,Math.floor((mx-L)/b))),r=k[i];licht.setAttribute("x",L+i*b);licht.setAttribute("visibility","visible");
+    tip(e,vak(r.ts)+(r.geschat?" (geschat, meting was onderbroken)":""),[op,neer].filter(Boolean).map((c,n)=>[namen[n],fmt(r[c])]))},()=>licht.setAttribute("visibility","hidden"));
+}
+
+/* ---------- instellingen ---------- */
+async function toonInst(){const i=await api("/api/instellingen");$("p1ip").value=i.p1.ip;$("p1api").value=i.p1.api;$("bip").value=i.batterij.ip;$("zip").value=i.zon.ip;prijsVelden(i.prijs);$("zh").value=i.zon.geen?"nee":"ja";$("zaantal").value=i.zon.aantal??"";$("zwp").value=i.zon.wp??"";paneelVelden();$("versie").textContent="Versie "+i.versie;$("bijwerk").textContent="Bijwerken: "+i.bijwerkstatus;
+  $("simt").textContent=i.simulatie?"De app toont nu verzonnen cijfers. Koppel je een meter, dan gaat dit vanzelf uit.":"Staat uit. Verzonnen cijfers worden apart bewaard en komen nooit tussen je echte metingen.";
+  $("simk").textContent=i.simulatie?"Simulatie uitzetten":"Simulatie aanzetten";$("simk").onclick=async()=>{$("simk").disabled=true;try{await api("/api/simulatie",{aan:!i.simulatie});await toonInst();klaar()}finally{$("simk").disabled=false}}}
+const klaar=()=>{ververs();setTimeout(laad,1500)};
+async function koppel(knop,uit,doe,ver=true){knop.disabled=true;uit.textContent="Bezig…";try{uit.textContent=await doe();if(ver)klaar()}catch(e){uit.textContent=e.message}finally{knop.disabled=false}}
+$("p1k").onclick=()=>koppel($("p1k"),$("p1u"),async()=>{
+  const b={ip:$("p1ip").value,api:$("p1api").value}, eind=Date.now()+60000;
+  for(;;){try{const r=await api("/api/koppel/p1",b);return"Gekoppeld. De meter geeft nu "+W(r.meting.net_w)+"."}
+    catch(e){if(!e.knop)throw e;if(Date.now()>eind)throw new Error("De knop is niet ingedrukt. Probeer het opnieuw.");$("p1u").textContent="Druk nu op de knop van de P1-meter. Ik wacht een minuut.";await new Promise(r=>setTimeout(r,2000))}}});
+$("bk").onclick=()=>koppel($("bk"),$("bu"),async()=>{const {info:i}=await api("/api/koppel/batterij",{ip:$("bip").value});return"Verbonden met "+(i.model||"de batterij")+(i.bms_versie?", BMS "+i.bms_versie:"")+(i.modules?", "+i.modules+" module(s)":"")+"."});
+$("pz").onclick=()=>koppel($("pz"),$("pu"),async()=>{
+  $("pl").replaceChildren();$("pu").textContent="Ik bekijk de apparaten op je thuisnetwerk. Dit duurt ongeveer een minuut.";
+  const r=await api("/api/zoek/p1",{}),a=r.apparaten,rij=(c,el)=>{const t=$("pl").insertRow();c.forEach(x=>{const e=document.createElement(el);e.style.textAlign="left";e.style.whiteSpace="normal";x instanceof Node?e.append(x):e.textContent=x;t.append(e)})};
+  if(a.length)rij(["IP-adres","Aanwijzing","Naam","MAC-adres","Poorten"],"th");
+  a.forEach(x=>{let hint=(x.kans=="gevonden"?"P1-gegevens: ":x.kans=="mogelijk"?"Mogelijk: ":"")+x.reden;
+    if(x.homewizard){const s=document.createElement("span"),b=document.createElement("button");b.textContent="Kies";b.onclick=()=>{$("p1ip").value=x.ip;$("p1ip").focus()};s.append(hint+" ",b);hint=s}
+    rij([x.ip,hint,[x.naam,x.webpagina].filter(Boolean).join(" / "),x.mac,x.poorten.join(", ")],"td")});
+  const g=a.filter(x=>x.kans=="gevonden").length,m=a.filter(x=>x.kans=="mogelijk").length;
+  return a.length+" apparaten bekeken. "+(g?g+" geeft P1-gegevens.":m?"Geen P1-gegevens gevonden, wel "+m+" mogelijke dongle(s). Alleen een HomeWizard is nu te koppelen.":"Geen P1-gegevens gevonden.")},false);
+$("bz").onclick=()=>koppel($("bz"),$("bu"),async()=>{
+  $("bl").replaceChildren();$("bu").textContent="Ik doorzoek je thuisnetwerk. Dit duurt meestal minder dan een minuut.";
+  const r=await api("/api/zoek/batterij",{}),n=r.apparaten.filter(a=>a.herkend).length;
+  $("bl").replaceChildren(...r.apparaten.map(a=>{const d=document.createElement("div"),t=document.createElement("span"),b=document.createElement("button");d.className="vondst";
+    t.textContent=a.ip+": "+(a.herkend?a.model+", serienummer "+a.serienummer:a.model?a.model+", waarschijnlijk een ander apparaat":"onbekend apparaat, waarschijnlijk niet de batterij");
+    b.textContent=a.herkend?"Verbinden":"Toch proberen";b.onclick=()=>{$("bip").value=a.ip;$("bk").click()};d.append(t,b);return d}));
+  if(n)return n==1?"Batterij gevonden. Kies Verbinden.":n+" batterijen gevonden. Kies de juiste.";
+  return(r.apparaten.length?"Geen MQ2200 herkend":"Geen batterij gevonden")+" op "+r.netwerken.join(" en ")+". Controleer of de batterij aanstaat en op hetzelfde netwerk zit als de NAS, niet op een gastnetwerk. Met BMS-firmware 1.000 is de batterij niet uit te lezen; vraag NextEnergy dan om een update."},false);
+function prijsVelden(p){
+  const j=new Date().getFullYear(),bekend=(b,x)=>b[Object.keys(b).filter(k=>k<=x).sort().pop()]??Object.values(b)[0],
+    perJaar=(k,l)=>[j,...(p[k][j+1]!=null?[j+1]:[])].map(x=>[k,l+" "+x,bekend(p[k],String(x)),x]);
+  $("prv").replaceChildren(...[["inkoop","Inkoopvergoeding per kWh",p.inkoop],...perJaar("belasting","Energiebelasting per kWh in"),["levering_maand","Vaste leveringskosten per maand",p.levering_maand],["netbeheer_jaar","Netbeheer per jaar",p.netbeheer_jaar],...perJaar("vermindering","Vermindering energiebelasting in")].map(([k,l,w,x])=>{
+    const d=document.createElement("div"),n=document.createElement("label"),i=document.createElement("input");d.className="rij";d.style.cssText="flex-wrap:nowrap;margin-bottom:8px";n.htmlFor=i.id="pr_"+k+(x||"");n.textContent=l;n.style.cssText="flex:1 1 180px;align-self:center";
+    i.dataset.k=k;if(x)i.dataset.jaar=x;i.inputMode="decimal";i.value=w==null?"":w.toLocaleString("nl-NL",{minimumFractionDigits:2,maximumFractionDigits:5,useGrouping:false});i.placeholder="invullen";i.style.flex="0 0 120px";d.append(n,i);return d}))}
+$("prk").onclick=()=>koppel($("prk"),$("pru"),async()=>{
+  const b={};$("prv").querySelectorAll("input").forEach(i=>{const t=i.value.replace(/[€\s]/g,"").replace(",","."),{k,jaar}=i.dataset;if(!/^\d*\.?\d+$/.test(t))throw new Error("Vul bij elk vak een bedrag in, bijvoorbeeld 0,1108.");jaar?(b[k]??={})[jaar]=+t:b[k]=+t});
+  await api("/api/prijs",b);return"Opgeslagen."});
+const paneelVelden=()=>{const nee=$("zh").value=="nee";$("zaantal").hidden=$("zwp").hidden=$("zse").hidden=nee};
+$("zh").onchange=paneelVelden;
+$("zhk").onclick=()=>koppel($("zhk"),$("zhu"),async()=>{
+  const heeft=$("zh").value=="ja",g=id=>{const x=$(id).value.trim();if(!heeft||!x)return null;if(!/^\d+$/.test(x))throw new Error("Vul hele getallen in, bijvoorbeeld 10 panelen van 400 Wp.");return+x};
+  await api("/api/zon/panelen",{heeft,aantal:g("zaantal"),wp:g("zwp")});await toonInst();return"Opgeslagen."});
+$("zbk").onclick=()=>koppel($("zbk"),$("zbu"),async()=>{
+  const b={maand:getal("zm","zme"),jaar:getal("zj","zje")};if(b.maand==null&&b.jaar==null)throw new Error("Vul een getal in, bijvoorbeeld 42,5.");
+  zonov=await api("/api/zon/beginstand",b);toonZon();return"Opgeslagen."});
+$("zk").onclick=()=>koppel($("zk"),$("zu"),async()=>{const {info:i}=await api("/api/koppel/zon",{ip:$("zip").value});return"Verbonden met "+(i.model||"de omvormer")+"."});
+$("zz").onclick=()=>koppel($("zz"),$("zu"),async()=>{
+  $("zl").replaceChildren();$("zu").textContent="Ik doorzoek je thuisnetwerk. Dit duurt meestal minder dan een minuut.";
+  const r=await api("/api/zoek/zon",{}),n=r.apparaten.filter(a=>a.herkend).length;
+  $("zl").replaceChildren(...r.apparaten.map(a=>{const d=document.createElement("div"),t=document.createElement("span"),b=document.createElement("button");d.className="vondst";
+    t.textContent=a.ip+": "+(a.herkend?"SolarEdge "+a.model+", serienummer "+a.serienummer:"mogelijk de omvormer, maar hij antwoordt niet");
+    b.textContent=a.herkend?"Verbinden":"Toch proberen";b.onclick=()=>{$("zip").value=a.ip;$("zk").click()};d.append(t,b);return d}));
+  if(n)return n==1?"Omvormer gevonden. Kies Verbinden.":n+" omvormers gevonden. Kies de juiste.";
+  if(r.apparaten.length)return"Een omvormer praat maar met één programma tegelijk. Leest een ander programma hem al uit, zet dat dan uit en probeer het opnieuw.";
+  return"Geen omvormer gevonden op "+r.netwerken.join(" en ")+". Staat Modbus TCP aan? Met een schermpje op de omvormer: Communication, LAN Conf, Modbus TCP, poort 502. Zonder schermpje: Site Communication, Modbus TCP, in de installatiepagina van de omvormer. Zoek overdag, en sluit de omvormer het liefst met een netwerkkabel aan."},false);
+function openInst(naar){$("bl").replaceChildren();$("zl").replaceChildren();$("zu").textContent=$("zhu").textContent="";$("pl").replaceChildren();$("pu").textContent="";$("p1u").textContent=$("bu").textContent="";$("zbu").textContent=$("pru").textContent="";toonInst().then(()=>{$("dlg").showModal();if(naar)$(naar).scrollIntoView()})}
+$("open").onclick=()=>openInst();
+$("dicht").onclick=()=>$("dlg").close();
+$("opbr").onclick=()=>{$("odlg").showModal();$("odlg").scrollTop=0};$("odicht").onclick=()=>$("odlg").close();
+$("cijfers").onclick=()=>$("tdlg").showModal();$("tdicht").onclick=()=>$("tdlg").close();
+$("tabs").onclick=e=>{if(e.target.dataset.s){soort=e.target.dataset.s;laad()}};
+$("terug").onclick=()=>{dag=schuif(-1);laad()};
+$("verder").onclick=()=>{dag=schuif(1);if(dag>new Date()){dag=new Date();dag.setHours(12,0,0,0)}laad()};
+$("vandaag").onclick=()=>{dag=new Date();dag.setHours(12,0,0,0);laad()};
+let br=innerWidth;let ho=innerHeight;bij(window,"resize",()=>{if(innerWidth!=br||(innerWidth>=1000&&innerHeight!=ho)){br=innerWidth;ho=innerHeight;teken()}});
+elke(5000,()=>{if(!document.hidden)ververs()});
+elke(60000,()=>{if(!document.hidden&&iso(dag)==iso(new Date())&&$("tip").style.visibility!="visible")laad()});
+bij(document,"visibilitychange",()=>{if(!document.hidden){ververs();laad()}});
+if(opDetails())toonPagina();
+(async()=>{await ververs();await laad();while(live&&live.bezig){await new Promise(r=>setTimeout(r,2000));await ververs();if(!live.bezig)laad()}})();
+})();
+</script>
+</body>
+</html>
