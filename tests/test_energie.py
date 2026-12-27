@@ -279,7 +279,7 @@ class PrijsTest(unittest.TestCase):
             self.assertEqual((r["vanaf"], r["rendement"], r["dag"]["geladen"], r["dag"]["geteld"]), (d0, 0.85, 4, 2))
             self.assertEqual(round(r["voorraad_kwh"], 2), 1.4)
             self.assertGreater(r["dag"]["bespaard"], r["dag"]["kosten"])
-            for soort in ("week", "maand", "jaar"):  # hetzelfde bedrag, waar je ook kijkt
+            for soort in ("week", "maand", "kwartaal", "jaar"):  # hetzelfde bedrag, waar je ook kijkt
                 self.assertEqual(k.totalen(soort, gisteren)["opbrengst"][soort]["bespaard"], r["dag"]["bespaard"])
             self.assertIsNone(k.totalen("dag", "2020-01-01")["opbrengst"]["jaar"])
             k.opslag.sluit()
@@ -742,6 +742,15 @@ class OpslagTest(unittest.TestCase):
         self.assertEqual(len(opslag.grenzen("maand", "2026-02-10")) - 1, 28)
         self.assertEqual(len(opslag.grenzen("jaar", "2026-02-10")) - 1, 12)
 
+    def test_kwartaal(self):
+        for dag, van, tot in (("2026-02-10", (2026, 1, 1), (2026, 4, 1)), ("2026-06-30", (2026, 4, 1), (2026, 7, 1)),
+                              ("2026-07-01", (2026, 7, 1), (2026, 10, 1)), ("2026-12-27", (2026, 10, 1), (2027, 1, 1)),
+                              ("2029-01-01", (2029, 1, 1), (2029, 4, 1))):
+            r = [datetime.fromtimestamp(t) for t in opslag.grenzen("kwartaal", dag)]
+            self.assertEqual((r[0], r[-1]), (datetime(*van), datetime(*tot)))
+            self.assertTrue(all(a < b and (b - a).days <= 7 for a, b in zip(r, r[1:])))
+            self.assertTrue(all(t.weekday() == 0 and t.hour == 0 for t in r[1:-1]))
+
 
 class AppTest(unittest.TestCase):
     def setUp(self):
@@ -865,6 +874,9 @@ class AppTest(unittest.TestCase):
             oud = self.vraag("/api/totalen?soort=jaar&dag=2026-12-31")[1]
             self.assertAlmostEqual(oud["totaal"]["opwek_kwh"], 1802, places=2)
             self.assertAlmostEqual(oud["vakjes"][11]["opwek_kwh"], 44.5, places=2)
+            kwartaal = self.vraag("/api/totalen?soort=kwartaal&dag=2026-12-31")[1]  # alleen december is ingevuld
+            self.assertAlmostEqual(kwartaal["totaal"]["opwek_kwh"], 44.5, places=2)
+            self.assertEqual(kwartaal["opwek_vanaf"], ts("2026-12-01 00:00"))
         finally:
             kern.datetime, kern.time.time = echt_dt, echt_tijd
         self.assertEqual(kern.laad_config(k.config_pad)["zon"]["vooraf"], {"2026-12": 42.2, "2026": 1799.7})

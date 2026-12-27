@@ -225,6 +225,12 @@ def grenzen(soort, dag):
         d = d.replace(day=1)
         eind = _volgende_maand(d)
         return [_ts(d + timedelta(days=n)) for n in range((eind - d).days + 1)]
+    if soort == "kwartaal":  # per week van maandag tot en met zondag; de eerste en laatste kunnen korter zijn
+        van = tot = datetime(d.year, d.month - (d.month - 1) % 3, 1)
+        for _ in range(3):
+            tot = _volgende_maand(tot)
+        maandag = van + timedelta(days=7 - van.weekday())
+        return [_ts(van)] + [_ts(maandag + timedelta(days=n)) for n in range(0, (tot - maandag).days, 7)] + [_ts(tot)]
     if soort == "jaar":
         return [_ts(datetime(d.year, m, 1)) for m in range(1, 13)] + [_ts(datetime(d.year + 1, 1, 1))]
     raise ValueError("onbekende periode")

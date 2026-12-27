@@ -445,7 +445,7 @@ class Kern:
             return uit if self.cfg["simulatie"] else self._vul_opwek_aan(uit)
 
     def _opbrengst(self, dag, laatste):
-        """Opbrengst van de batterij over de dag, week, maand en het jaar rond 'dag', en wat er nu nog in zit."""
+        """Opbrengst van de batterij over de dag, week, maand, het kwartaal en het jaar rond 'dag', en wat er nu nog in zit."""
         nu = int(time.time())
         vandaag, morgen = (grenzen("dag", datetime.fromtimestamp(nu).strftime("%Y-%m-%d"))[i] for i in (0, -1))
         meting, (prijs, aantal) = self.opslag.eerste_batterijstand(), self.opslag.prijsstand(vandaag)
@@ -470,7 +470,7 @@ class Kern:
         nieuw, (kwh, waarde) = prijzen.opbrengst(self._contract(), uren, rendement, voorraad)
         dagen = dict(oud, **nieuw)
         uit = {"vanaf": begin, "rendement": rendement, "rendement_gemeten": gemeten, "voorraad_kwh": round(kwh, 3), "voorraad_kosten": round(waarde, 4)}
-        for soort in ("dag", "week", "maand", "jaar"):
+        for soort in ("dag", "week", "maand", "kwartaal", "jaar"):
             randen = grenzen(soort, dag)
             van, tot = (datetime.fromtimestamp(t).strftime("%Y-%m-%d") for t in (randen[0], randen[-1]))
             rijen = [d for datum, d in dagen.items() if van <= datum < tot]
@@ -491,6 +491,12 @@ class Kern:
         """Tel bij maand en jaar de opwek van vóór het koppelen op, als die is ingevuld."""
         vooraf = self.cfg["zon"]["vooraf"]
         extra = vooraf.get(_sleutel(uit["soort"], uit["van"]))
+        if uit["soort"] == "kwartaal":
+            begin = datetime.fromtimestamp(uit["van"])
+            maanden = [m for m in (datetime(begin.year, begin.month + n, 1).timestamp() for n in range(3)) if _sleutel("maand", m) in vooraf]
+            if maanden:
+                extra = sum(vooraf[_sleutel("maand", m)] for m in maanden)
+                uit["opwek_vanaf"] = int(maanden[0]) if maanden[0] > uit["van"] else None
         uit["opwek_aangevuld"] = extra is not None and uit["totaal"]["opwek_kwh"] is not None
         if uit["opwek_aangevuld"]:
             uit["totaal"]["opwek_kwh"] = round(uit["totaal"]["opwek_kwh"] + extra, 3)

@@ -82,6 +82,8 @@ binnen een minuut op de knop van de meter. Lukt dat niet, zet dan in de HomeWiza
   De prijzen van morgen verschijnen in de loop van de middag.
 - **Soort prijs.** Boven de grafiek met uurprijzen kies je tussen beursprijs (kaal, zonder btw), all-in (beursprijs, btw en
   inkoopvergoeding) en totaalprijs (all-in plus energiebelasting). De keuze wordt per apparaat onthouden en verandert alleen deze grafiek.
+  "Goedkoopst" telt aansluitende uren samen als ze hooguit 0,1 cent van het laagste uur verschillen.
+- **Kwartaal** loopt van januari tot en met maart, april tot en met juni, enzovoort. De staven zijn daar weken.
 - **Stroomkosten.** Levering is de stroom van het net maal de beursprijs met inkoopvergoeding, per uur. Vaste kosten zijn
   leveringskosten en netbeheer min de belastingkorting, per dag, en staan daarom vaak onder nul. Teruglevering staat in 2026 op
   € 0,00, omdat die op je jaarafrekening wordt verrekend (salderen). Vanaf 1 januari 2027 rekent de app met de beursprijs van dat uur

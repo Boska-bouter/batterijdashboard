@@ -59,7 +59,7 @@ button.hoofd{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 .grafieken{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .breed{grid-column:1/-1}
 .kop{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;margin-bottom:8px}
-.kop h2{flex:1 0 auto}
+.kop h2{flex:1 0 auto;max-width:100%}
 .leg{display:flex;gap:14px;font-size:13px;color:var(--ink2);flex-wrap:wrap}
 .leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
 svg{display:block;width:100%;touch-action:pan-y}
@@ -137,7 +137,7 @@ header{margin-bottom:10px}header button{min-height:38px;padding:6px 14px}.meldin
   <div class="kaart gas" id="gask" hidden><div class="label">Gas vandaag</div><div class="waarde" id="gasv">–</div><div class="label" id="gass"></div></div>
 </section>
 <div class="balk">
-  <div class="tabs" id="tabs" role="group" aria-label="Periode"><button data-s="dag">Dag</button><button data-s="week">Week</button><button data-s="maand">Maand</button><button data-s="jaar">Jaar</button></div>
+  <div class="tabs" id="tabs" role="group" aria-label="Periode"><button data-s="dag">Dag</button><button data-s="week">Week</button><button data-s="maand">Maand</button><button data-s="kwartaal">Kwartaal</button><button data-s="jaar">Jaar</button></div>
   <div class="blader"><button id="terug" aria-label="Vorige periode">‹</button><button id="verder" aria-label="Volgende periode">›</button><b id="periode"></b><button id="vandaag">Vandaag</button></div>
 </div>
 <section class="kaart tot" id="tot" aria-label="Totalen"></section>
@@ -205,7 +205,7 @@ header{margin-bottom:10px}header button{min-height:38px;padding:6px 14px}.meldin
 <script>
 (()=>{ // eigen ruimte, zodat een nieuwe versie deze pagina ter plekke kan aflossen (zie losAf)
 "use strict";
-const PAGINA="1.0.0"; // gelijk aan VERSIE in energie/__init__.py; een test bewaakt dit
+const PAGINA="1.1.0"; // gelijk aan VERSIE in energie/__init__.py; een test bewaakt dit
 const $=id=>document.getElementById(id);
 const nl=(v,d=0)=>v==null?"–":(Math.abs(v)<.5*10**-d?0:v).toLocaleString("nl-NL",{minimumFractionDigits:d,maximumFractionDigits:d});
 const W=v=>v==null?"–":nl(v)+" W", kWh=v=>v==null?"–":nl(v,Math.abs(v)<100?2:0)+" kWh", eur=v=>v==null?"–":(v<=-.005?"-":"")+"€\u00a0"+nl(Math.abs(v),2), m3=v=>v==null?"–":nl(v,Math.abs(v)<10?2:1)+" m³";
@@ -407,8 +407,8 @@ function toonOpbrengst(t){
   const tb=$("ot");tb.replaceChildren();
   const rij=(c,e)=>{const r=tb.insertRow();c.forEach(x=>{const d=document.createElement(e);d.textContent=x;r.append(d)})};
   rij(["Periode","Geladen","Verloren","Ontladen","Opbrengst"],"th");
-  for(const [s,x] of ["dag","week","maand","jaar"].map(s=>[s,o[s]]))if(x)
-    rij([s=="dag"?datum(x.van,{weekday:"long",day:"numeric",month:"long"}):s=="week"?"Week van "+dg(x.van):s=="maand"?datum(x.van,{month:"long",year:"numeric"}):datum(x.van,{year:"numeric"}),nl(x.geladen,1)+" kWh",nl(x.geladen*(1-o.rendement),1)+" kWh",nl(x.ontladen,1)+" kWh",eur(winst(x))],"td");
+  for(const [s,x] of ["dag","week","maand","kwartaal","jaar"].map(s=>[s,o[s]]))if(x)
+    rij([s=="dag"?datum(x.van,{weekday:"long",day:"numeric",month:"long"}):s=="week"?"Week van "+dg(x.van):s=="maand"?datum(x.van,{month:"long",year:"numeric"}):s=="kwartaal"?kwartaal(x.van):datum(x.van,{year:"numeric"}),nl(x.geladen,1)+" kWh",nl(x.geladen*(1-o.rendement),1)+" kWh",nl(x.ontladen,1)+" kWh",eur(winst(x))],"td");
   const nu=laatste&&laatste.pr?laatste.pr.nu:null,k=o.voorraad_kwh,g=k>=.05?o.voorraad_kosten/k:null;
   $("ov").textContent=g==null?"Er zit nu geen stroom in waarvan de laadprijs bekend is.":"Er zit nog "+kWh(k)+" bruikbare stroom in waarvan de laadprijs bekend is. Die heeft "+eur(o.voorraad_kosten)+" gekost. Ontladen levert dus iets op zolang de stroomprijs hoger is dan "+per(g)+"."+(nu==null?"":" De prijs is nu "+eur(nu)+".");
   $("oh").replaceChildren(...["Het bedrag is al verwerkt in je stroomkosten: je hoefde minder dure stroom te kopen. Tel het er dus niet nog eens bij op.",
@@ -475,10 +475,12 @@ bij(window,"hashchange",toonPagina);
 elke(15000,()=>{if(!document.hidden&&opDetails())laadDetails()});
 
 /* ---------- periode ---------- */
-function schuif(n){const d=new Date(dag);if(soort=="dag")d.setDate(d.getDate()+n);else if(soort=="week")d.setDate(d.getDate()+7*n);else if(soort=="maand"){d.setDate(1);d.setMonth(d.getMonth()+n)}else{d.setDate(1);d.setFullYear(d.getFullYear()+n)}return d}
+function schuif(n){const d=new Date(dag);if(soort=="dag")d.setDate(d.getDate()+n);else if(soort=="week")d.setDate(d.getDate()+7*n);else if(soort=="maand"){d.setDate(1);d.setMonth(d.getMonth()+n)}else if(soort=="kwartaal"){d.setDate(1);d.setMonth(d.getMonth()+3*n)}else{d.setDate(1);d.setFullYear(d.getFullYear()+n)}return d}
+const kwartaal=ts=>{const d=new Date(ts*1000);return Math.floor(d.getMonth()/3)+1+"e kwartaal "+d.getFullYear()};
 function titel(t){const e=t.tot-7200;
   if(soort=="dag")return datum(t.van,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
   if(soort=="week")return datum(t.van,{day:"numeric",month:"short"})+" t/m "+datum(e,{day:"numeric",month:"short",year:"numeric"});
+  if(soort=="kwartaal")return kwartaal(t.van);
   return datum(t.van,soort=="maand"?{month:"long",year:"numeric"}:{year:"numeric"})}
 async function laad(){
   const mijn=++volg;laadZon();laadGas();
@@ -502,6 +504,7 @@ function teken(){
   const uitleg=[];
   if(t.zon_vanaf)uitleg.push("Huisverbruik en zelf gebruikte zonnestroom tellen vanaf "+datum(t.zon_vanaf,{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})+", toen je zonnepanelen werden gekoppeld.");
   if(t.opwek_aangevuld)uitleg.push("De zonne-opwek van vóór het koppelen komt uit de cijfers die je uit de SolarEdge-app hebt ingevuld.");
+  if(t.opwek_vanaf)uitleg.push("De zonne-opwek telt in dit kwartaal vanaf "+datum(t.opwek_vanaf,{month:"long"})+". Van de maanden daarvoor zijn geen cijfers.");
   if(t.kosten&&s.levering_kwh>=.005&&new Date(t.van*1000).getFullYear()<2027)uitleg.push("Teruglevering staat bij de stroomkosten op € 0,00. In 2026 wordt die pas op je jaarafrekening verrekend met je verbruik (salderen).");
   if(t.kosten&&t.kosten.onvolledig)uitleg.push("Van een deel van de uren is geen stroomprijs bekend. Die uren tellen niet mee in de stroomkosten.");
   toonKosten(t.kosten,s);toonOpbrengst(t);
@@ -516,7 +519,7 @@ function teken(){
     lijn(kaart(g,"Laadniveau (%)"),v,[["Laadniveau",3,"--accu"]],x=>nl(x)+"%",[0,100]);
   }
   staaf(kaart(g,"Net (kWh)",[["Afname","--afname"],["Terug","--levering"]]),k,"afname_kwh","levering_kwh",["Afname","Teruglevering"],["--afname","--levering"],kWh);
-  if(mz)staaf(kaart(g,"Zon en huis (kWh)",[["Zon","--zon"],["Huis","--huis"]]),k,"opwek_kwh","huis_kwh",["Zonne-opwek","Huisverbruik"],["--zon","--huis"],kWh);
+  if(mz)staaf(kaart(g,"Opgewekt en verbruikt (kWh)",[["Zon","--zon"],["Huis","--huis"]]),k,"opwek_kwh","huis_kwh",["Zonne-opwek","Huisverbruik"],["--zon","--huis"],kWh);
   staaf(kaart(g,"Batterij (kWh)",[["Geladen","--accu"],["Ontladen","--ontl"]]),k,"geladen_kwh","ontladen_kwh",["Geladen","Ontladen"],["--accu","--ontl"],kWh);
   if(s.gas_m3!=null)staaf(kaart(g,"Gas (m³)",null,!v&&!mz),k,"gas_m3",null,["Gas"],["--gas"],m3);
   };
@@ -524,7 +527,7 @@ function teken(){
   if(breedbeeld){
     // Bij een dag elke grote grafiek op een eigen rij en de kleine samen. Zo hoog als het scherm toelaat.
     const vast=matchMedia("(min-width:1200px) and (min-height:860px)").matches,klein=!vast&&g.clientWidth<900?2:3+(mz?1:0)+(s.gas_m3!=null?1:0);
-    g.style.gridTemplateColumns="repeat("+(v?klein:1)+",minmax(0,1fr))";
+    g.style.gridTemplateColumns=v&&klein==4&&mz?"minmax(0,1.15fr) minmax(0,.94fr) minmax(0,1.42fr) minmax(0,1fr)":"repeat("+(v?klein:1)+",minmax(0,1fr))"; // de langste titels krijgen meer breedte
     g.style.minHeight="";grafieken();
     const onder=g.getBoundingClientRect(),groot=g.querySelectorAll(".breed").length,aantal=v?groot+Math.ceil((g.children.length-groot)/klein):g.children.length;
     H=Math.floor(Math.max(vast?84:120,Math.min(400,200+(innerHeight-(vast?12:20)-onder.bottom-scrollY)/aantal)));
@@ -538,8 +541,10 @@ function teken(){
   rij(["Periode",...(mz?["Zonne-opwek kWh","Huisverbruik kWh"]:[]),"Afname kWh","Teruglevering kWh","Geladen kWh","Ontladen kWh","Gas m³"],"th");
   k.filter(x=>x.ts<nu).forEach(x=>rij([vak(x.ts)+(x.geschat?" (geschat)":""),...[...(mz?["opwek_kwh","huis_kwh"]:[]),"afname_kwh","levering_kwh","geladen_kwh","ontladen_kwh","gas_m3"].map(c=>nl(x[c],2))],"td"));
 }
-const vak=ts=>soort=="dag"?datum(ts,{hour:"2-digit",minute:"2-digit"}):soort=="jaar"?datum(ts,{month:"long"}):datum(ts,{weekday:"short",day:"numeric",month:"short"});
-const vakKort=(ts,i,smal)=>soort=="dag"?(new Date(ts*1000).getHours()%(smal?12:6)?"":datum(ts,{hour:"2-digit",minute:"2-digit"})):soort=="week"?datum(ts,{weekday:"short"}):soort=="maand"?((i%7)?"":String(i+1)):datum(ts,{month:"narrow"});
+// Een week in het kwartaalbeeld, van maandag (of het begin van het kwartaal) tot en met zondag (of het eind).
+const weekvak=ts=>{const a=new Date(ts*1000),b=new Date(a),q=new Date(a.getFullYear(),3*Math.floor(a.getMonth()/3)+3,0),o={day:"numeric",month:"short"};b.setDate(b.getDate()+(7-b.getDay())%7);return a.toLocaleString("nl-NL",o)+" t/m "+(b<q?b:q).toLocaleString("nl-NL",o)};
+const vak=ts=>soort=="kwartaal"?weekvak(ts):soort=="dag"?datum(ts,{hour:"2-digit",minute:"2-digit"}):soort=="jaar"?datum(ts,{month:"long"}):datum(ts,{weekday:"short",day:"numeric",month:"short"});
+const vakKort=(ts,i,smal)=>soort=="dag"?(new Date(ts*1000).getHours()%(smal?12:6)?"":datum(ts,{hour:"2-digit",minute:"2-digit"})):soort=="week"?datum(ts,{weekday:"short"}):soort=="maand"?((i%7)?"":String(i+1)):soort=="kwartaal"?((i%4)!=1?"":datum(ts,{day:"numeric",month:"short"})):datum(ts,{month:"narrow"});
 
 /* ---------- grafieken ---------- */
 const NS="http://www.w3.org/2000/svg", L=48, B=22, T=10;
@@ -600,14 +605,16 @@ function stapel(svg,v,p,reeksen){
 }
 /* Stroomprijs per uur; het uur van nu, het goedkoopste en het duurste krijgen een bedrag. */
 let morgen=false;
-const uurtekst=ts=>datum(ts,{hour:"2-digit",minute:"2-digit"})+" tot "+datum(ts+3600,{hour:"2-digit",minute:"2-digit"});
+// Aansluitende uren die hooguit 0,1 cent van het laagste uur verschillen. Op de beursprijs, zodat elke prijskeuze dezelfde uren geeft.
+function goedkoopst(uren){const k=uren.map(r=>r[3]),laag=Math.min(...k),mee=i=>k[i]!=null&&k[i]-laag<=.001+1e-9;let a=k.indexOf(laag),b=a;while(mee(a-1))a--;while(mee(b+1))b++;return uurtekst(uren[a][0],uren[b][0])}
+const uurtekst=(ts,laatst=ts)=>datum(ts,{hour:"2-digit",minute:"2-digit"})+" tot "+datum(laatst+3600,{hour:"2-digit",minute:"2-digit"});
 // Elke keuze: naam, plaats in de rij van een uur, uitleg onder de grafiek.
 const PRIJZEN=[["Beursprijs",3,"De kale beursprijs, zonder btw."],["All-in",2,"Leveringsprijs: beursprijs, btw en inkoopvergoeding samen. Energiebelasting zit er niet in."],["Totaalprijs",1,"Beursprijs, btw, inkoopvergoeding en energiebelasting samen. Vaste kosten zitten er niet in."]];
 let prijskeuze="Totaalprijs";try{prijskeuze=localStorage.getItem("prijskeuze")||prijskeuze}catch(e){}
 function prijsKaart(g,pr){
   const [,kol,noot]=PRIJZEN.find(x=>x[0]==prijskeuze)||PRIJZEN[2],p=(morgen?pr.morgen:pr.uren).map(r=>[r[0],r[kol]]),lo=p.reduce((a,b)=>b[1]<a[1]?b:a),ho=p.reduce((a,b)=>b[1]>a[1]?b:a);
   const svg=kaart(g,"Stroomprijs "+(morgen?"morgen ":"")+"(euro per kWh)",null,true,noot),leg=svg.parentNode.querySelector(".leg"),s=document.createElement("span");
-  s.textContent="Goedkoopst "+uurtekst(lo[0]);
+  s.textContent="Goedkoopst "+goedkoopst(morgen?pr.morgen:pr.uren);
   const keus=document.createElement("div");keus.className="tabs prijskeus";keus.setAttribute("role","group");keus.setAttribute("aria-label","Soort prijs");
   keus.append(...PRIJZEN.map(([n,k])=>{const b=document.createElement("button");b.textContent=n;b.setAttribute("aria-pressed",k==kol);b.onclick=()=>{prijskeuze=n;try{localStorage.setItem("prijskeuze",n)}catch(e){}teken()};return b}));
   leg.style.alignItems="center";leg.append(s,keus);
@@ -645,7 +652,7 @@ function staaf(svg,k,op,neer,namen,kleuren,fmt){
   k.forEach((r,i)=>{const x=L+i*b+(b-w)/2;
     [[r[op],1,kleuren[0]],[neer&&r[neer],-1,kleuren[1]]].forEach(([v,t,c])=>{if(!v)return;const y0=s.y(0),y1=s.y(v*t),h=Math.abs(y1-y0),q=Math.min(4,h,w/2);if(h<.4)return;
       el(svg,"path",{d:`M${x} ${y0}V${y1+t*q}Q${x} ${y1} ${x+q} ${y1}H${x+w-q}Q${x+w} ${y1} ${x+w} ${y1+t*q}V${y0}Z`,fill:"var("+c+")",opacity:r.geschat?.5:1})});
-    const l=vakKort(r.ts,i,svg.w<300);if(l)el(svg,"text",{x:L+i*b+b/2,y:H-4,"text-anchor":"middle"},l)});
+    const l=vakKort(r.ts,i,svg.w<300);if(l)el(svg,"text",{x:Math.min(L+i*b+b/2,svg.w-String(l).length*3.2),y:H-4,"text-anchor":"middle"},l)});
   volgMuis(svg,(e,mx)=>{const i=Math.max(0,Math.min(k.length-1,Math.floor((mx-L)/b))),r=k[i];licht.setAttribute("x",L+i*b);licht.setAttribute("visibility","visible");
     tip(e,vak(r.ts)+(r.geschat?" (geschat, meting was onderbroken)":""),[op,neer].filter(Boolean).map((c,n)=>[namen[n],fmt(r[c])]))},()=>licht.setAttribute("visibility","hidden"));
 }
