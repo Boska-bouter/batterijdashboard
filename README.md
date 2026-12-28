@@ -83,6 +83,9 @@ binnen een minuut op de knop van de meter. Lukt dat niet, zet dan in de HomeWiza
 - **Soort prijs.** Boven de grafiek met uurprijzen kies je tussen beursprijs (kaal, zonder btw), all-in (beursprijs, btw en
   inkoopvergoeding) en totaalprijs (all-in plus energiebelasting). De keuze wordt per apparaat onthouden en verandert alleen deze grafiek.
   "Goedkoopst" telt aansluitende uren samen als ze hooguit 0,1 cent van het laagste uur verschillen.
+- **Waar gaat de stroom naartoe** en **waar komt de stroom vandaan** laten elke soort apart zien, geteld vanaf 0. Je leest dus
+  direct af hoeveel er naar het huis ging en hoeveel naar de batterij. Laadt de batterij uit het net, dan ligt de lijn "Van het net"
+  hoger dan het huisverbruik, want daar komt de stroom voor allebei vandaan.
 - **Kwartaal** loopt van januari tot en met maart, april tot en met juni, enzovoort. De staven zijn daar weken.
 - **Stroomkosten.** Levering is de stroom van het net maal de beursprijs met inkoopvergoeding, per uur. Vaste kosten zijn
   leveringskosten en netbeheer min de belastingkorting, per dag, en staan daarom vaak onder nul. Teruglevering staat in 2026 op

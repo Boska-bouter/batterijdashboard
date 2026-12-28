@@ -7,9 +7,9 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M9 1 3 9h4l-1 6 6-8H8z' fill='%23257de0'/></svg>">
 <style>
 :root{color-scheme:light;--plane:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--ring:rgba(11,11,11,.10);
---afname:#257de0;--levering:#f47230;--accu:#00b894;--gas:#ee7fac;--zon:#f2a600;--huis:#6a4ce2;--ontl:#00705a;--track:#d5f3ec;--muur:#f3efe6;--muur2:#dcd5c6;--dak:#6b7683;--dak2:#525c68;--deur:#2f6f73;--kozijn:#ffffff;--raam:#cfe0f0;--lijn:#8d9199;--paneel:#1b1e26;--paneel2:#6d7480;--mast:#5f6670;--accu2:#00806a;--glas:#ffffff38;--gras:#dfe9da;--warn:#fbb315;--crit:#dc3c3d;--good:#0aac23}
+--afname:#257de0;--levering:#f47230;--accu:#00b894;--gas:#ee7fac;--zon:#f2a600;--huis:#6a4ce2;--ontl:#00705a;--ontl2:#00705a;--track:#d5f3ec;--muur:#f3efe6;--muur2:#dcd5c6;--dak:#6b7683;--dak2:#525c68;--deur:#2f6f73;--kozijn:#ffffff;--raam:#cfe0f0;--lijn:#8d9199;--paneel:#1b1e26;--paneel2:#6d7480;--mast:#5f6670;--accu2:#00806a;--glas:#ffffff38;--gras:#dfe9da;--warn:#fbb315;--crit:#dc3c3d;--good:#0aac23}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--plane:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--ring:rgba(255,255,255,.10);
---afname:#338ced;--levering:#e76624;--accu:#00a888;--gas:#e24d8b;--zon:#d28e05;--huis:#9887ef;--ontl:#00705a;--track:#113a33;--muur:#4a4b4d;--muur2:#37383b;--dak:#39424d;--dak2:#262d36;--deur:#3d8a8f;--kozijn:#8f9296;--raam:#e9c46a;--lijn:#6f747c;--paneel:#0c0e13;--paneel2:#7d8592;--mast:#9aa1ab;--accu2:#35c9ab;--glas:#ffffff24;--gras:#1d2a1f}}
+--afname:#338ced;--levering:#e76624;--accu:#00a888;--gas:#e24d8b;--zon:#d28e05;--huis:#9887ef;--ontl:#00705a;--ontl2:#35c9ab;--track:#113a33;--muur:#4a4b4d;--muur2:#37383b;--dak:#39424d;--dak2:#262d36;--deur:#3d8a8f;--kozijn:#8f9296;--raam:#e9c46a;--lijn:#6f747c;--paneel:#0c0e13;--paneel2:#7d8592;--mast:#9aa1ab;--accu2:#35c9ab;--glas:#ffffff24;--gras:#1d2a1f}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--plane);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:2200px;margin:0 auto;padding:16px 20px 24px}
@@ -205,7 +205,7 @@ header{margin-bottom:10px}header button{min-height:38px;padding:6px 14px}.meldin
 <script>
 (()=>{ // eigen ruimte, zodat een nieuwe versie deze pagina ter plekke kan aflossen (zie losAf)
 "use strict";
-const PAGINA="1.1.0"; // gelijk aan VERSIE in energie/__init__.py; een test bewaakt dit
+const PAGINA="1.2.0"; // gelijk aan VERSIE in energie/__init__.py; een test bewaakt dit
 const $=id=>document.getElementById(id);
 const nl=(v,d=0)=>v==null?"–":(Math.abs(v)<.5*10**-d?0:v).toLocaleString("nl-NL",{minimumFractionDigits:d,maximumFractionDigits:d});
 const W=v=>v==null?"–":nl(v)+" W", kWh=v=>v==null?"–":nl(v,Math.abs(v)<100?2:0)+" kWh", eur=v=>v==null?"–":(v<=-.005?"-":"")+"€\u00a0"+nl(Math.abs(v),2), m3=v=>v==null?"–":nl(v,Math.abs(v)<10?2:1)+" m³";
@@ -514,8 +514,8 @@ function teken(){
   if(v&&pr&&pr.uren.length)prijsKaart(g,pr);
   if(v){
     const f=stromen(v,mz);
-    stapel(kaart(g,"Waar gaat de stroom naartoe? (W)",f.naar.map(([n,,c])=>[n,c]),true,f.noot),v,f.punten,f.naar);
-    stapel(kaart(g,"Waar komt de stroom vandaan? (W)",f.van.map(([n,,c])=>[n,c]),true),v,f.punten,f.van);
+    los(kaart(g,"Waar gaat de stroom naartoe? (W)",f.naar.map(([n,,c])=>[n,c]),true,f.noot),v,f.punten,f.naar);
+    los(kaart(g,"Waar komt de stroom vandaan? (W)",f.van.map(([n,,c])=>[n,c]),true),v,f.punten,f.van);
     lijn(kaart(g,"Laadniveau (%)"),v,[["Laadniveau",3,"--accu"]],x=>nl(x)+"%",[0,100]);
   }
   staaf(kaart(g,"Net (kWh)",[["Afname","--afname"],["Terug","--levering"]]),k,"afname_kwh","levering_kwh",["Afname","Teruglevering"],["--afname","--levering"],kWh);
@@ -583,25 +583,30 @@ function stromen(v,mz){
     return p});
   const huis=mz?"Huisverbruik":huisnaam();
   return{punten,naar:[[huis,"huis","--huis"],...(accu?[["Batterij laden","laden","--accu"]]:[]),["Teruglevering aan het net","terug","--levering"]],
-    van:[["Van het net","net","--afname"],...(mz||over?[[mz?"Zonnepanelen":"Zonnestroom die over was","zon","--zon"]]:[]),...(accu?[["Batterij ontladen","ontladen","--ontl"]]:[])],
+    van:[["Van het net","net","--afname"],...(mz||over?[[mz?"Zonnepanelen":"Zonnestroom die over was","zon","--zon"]]:[]),...(accu?[["Batterij ontladen","ontladen","--ontl2"]]:[])],
     noot:!gemist?"":mz?"Waar metingen van je zonnepanelen ontbreken, zie je je huisverbruik min je zonnestroom."
       :"Huis min zon is in het donker gewoon je huisverbruik. Overdag is het je huisverbruik min wat je zonnepanelen leveren. Koppel je zonnepanelen bij Instellingen, dan zie je altijd je echte huisverbruik. Heb je geen zonnepanelen? Geef dat daar ook aan."}}
-function stapel(svg,v,p,reeksen){
+// Niets opgeteld: elke soort telt vanaf 0 en is dus direct op de as af te lezen.
+function los(svg,v,p,reeksen){
   if(!p.length)return leegtekst(svg);
-  const som=r=>reeksen.reduce((a,[,c])=>a+r[c],0),s=schaal(0,Math.max(...p.map(som))),x=ts=>L+(ts-v.van)/(v.tot-v.van)*(svg.w-L-4);
+  const s=schaal(0,Math.max(...p.flatMap(r=>reeksen.map(([,c])=>r[c])))),x=ts=>L+(ts-v.van)/(v.tot-v.van)*(svg.w-L-4),f=(r,c)=>[x(r.ts),s.y(r[c])];
   assen(svg,s);
   for(let ts=v.van;ts<v.tot;ts+=3600)if(new Date(ts*1000).getHours()%(svg.w<300?12:6)==0)el(svg,"text",{x:x(ts),y:H-4,"text-anchor":ts==v.van&&svg.w>=300?"start":"middle"},datum(ts,{hour:"2-digit",minute:"2-digit"}));
   const delen=[];p.forEach(r=>{const d=delen[delen.length-1];d&&r.ts-d[d.length-1].ts<=3*v.stap?d.push(r):delen.push([r])});
-  const onder=new Map(p.map(r=>[r,0]));
-  reeksen.forEach(([,c,kleur])=>{
-    delen.forEach(d=>{if(!d.some(r=>r[c]>0))return;
-      const eind=d[d.length-1],rand=[...d.map(r=>[x(r.ts),onder.get(r),onder.get(r)+r[c]]),[Math.min(x(eind.ts+v.stap),svg.w-4),onder.get(eind),onder.get(eind)+eind[c]]];
-      el(svg,"path",{d:"M"+rand.map(([a,,b])=>a.toFixed(1)+" "+s.y(b).toFixed(1)).join("L")+"L"+rand.reverse().map(([a,b])=>a.toFixed(1)+" "+s.y(b).toFixed(1)).join("L")+"Z",fill:"var("+kleur+")"})});
-    p.forEach(r=>onder.set(r,onder.get(r)+r[c]))});
+  const vlak=[],lijn=[];
+  reeksen.forEach(([,c,kleur])=>delen.forEach(d=>{
+    // Alleen de stukken waar deze soort meedoet, anders lopen er lijnen over de nullijn.
+    const stukken=[];d.forEach((r,i)=>{if(!(r[c]>0||(d[i-1]&&d[i-1][c]>0)||(d[i+1]&&d[i+1][c]>0)))return;const l=stukken[stukken.length-1];l&&l.eind==i-1?(l.p.push(f(r,c)),l.eind=i):stukken.push({p:[f(r,c)],eind:i})});
+    stukken.forEach(({p:q,eind})=>{
+      if(eind==d.length-1)q.push([Math.min(x(d[eind].ts+v.stap),svg.w-4),q[q.length-1][1]]);
+      const t="M"+q.map(([a,b])=>a.toFixed(1)+" "+b.toFixed(1)).join("L");
+      vlak.push([t+`L${q[q.length-1][0].toFixed(1)} ${s.y(0)}L${q[0][0].toFixed(1)} ${s.y(0)}Z`,kleur]);lijn.push([t,kleur])})}));
+  vlak.forEach(([d,k])=>el(svg,"path",{d,fill:"var("+k+")","fill-opacity":.16}));
+  lijn.forEach(([d,k])=>el(svg,"path",{d,fill:"none",stroke:"var("+k+")","stroke-width":2,"stroke-linejoin":"round","stroke-linecap":"round"}));
   const kruis=el(svg,"line",{y1:T,y2:H-B,stroke:"var(--ink2)",visibility:"hidden"});
   volgMuis(svg,(e,mx)=>{const r=p.reduce((a,b)=>Math.abs(x(b.ts)-mx)<Math.abs(x(a.ts)-mx)?b:a);
     kruis.setAttribute("x1",x(r.ts));kruis.setAttribute("x2",x(r.ts));kruis.setAttribute("visibility","visible");
-    tip(e,datum(r.ts,{hour:"2-digit",minute:"2-digit"}),[...reeksen.map(([n,c])=>[c=="huis"&&r.zonder?huisnaam():c=="zon"&&r.zonder?"Zonnestroom die over was":n,W(r[c])]),["Samen",W(som(r))]])},()=>kruis.setAttribute("visibility","hidden"));
+    tip(e,datum(r.ts,{hour:"2-digit",minute:"2-digit"}),reeksen.map(([n,c])=>[c=="huis"&&r.zonder?huisnaam():c=="zon"&&r.zonder?"Zonnestroom die over was":n,W(r[c])]))},()=>kruis.setAttribute("visibility","hidden"));
 }
 /* Stroomprijs per uur; het uur van nu, het goedkoopste en het duurste krijgen een bedrag. */
 let morgen=false;
