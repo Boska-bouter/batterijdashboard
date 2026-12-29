@@ -16,14 +16,14 @@ import unittest
 import urllib.error
 import urllib.request
 import zipfile
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ["TZ"] = "Europe/Amsterdam"
 time.tzset()
 
-from energie import VERSIE, batterij, beheer, bijwerken, homewizard, kern, opslag, p1zoeker, prijzen, server, zoeker, zon  # noqa: E402
+from energie import VERSIE, batterij, beheer, bijwerken, homebridge, homewizard, jaren, kern, opslag, p1zoeker, prijzen, server, verbruikers, zoeker, zon  # noqa: E402
 
 
 
@@ -858,7 +858,7 @@ class AppTest(unittest.TestCase):
             k.opslag.bewaar([], [(ts("2026-12-27 10:00"), None, None, None, None, None, 5000),
                                  (ts("2026-12-27 12:00"), None, None, None, None, None, 5000.3)])
             z = self.vraag("/api/zon")[1]
-            self.assertEqual((z["maand"]["kwh"], z["maand"]["onvolledig"], z["maand"]["aangevuld"]), (0.3, True, False))
+            self.assertEqual((z["maand"]["kwh"], z["maand"]["onvolledig"], z["maand"]["aangevuld"], z["totaal"]), (0.3, True, False, 5000.3))
             self.assertEqual(self.vraag("/api/zon/beginstand", {"maand": 1800, "jaar": 42.5})[0], 400)
             self.assertEqual(self.vraag("/api/zon/beginstand", {"maand": "x"})[0], 400)
             for _ in range(2):  # nog een keer invullen telt niet dubbel
@@ -943,6 +943,437 @@ class AppTest(unittest.TestCase):
         kern.bewaar_config(self.kern.config_pad, self.kern.cfg)
         self.assertEqual(os.stat(self.kern.config_pad).st_mode & 0o777, 0o600)
 
+    def test_logboek_van_de_pagina(self):
+        self.assertEqual(self.vraag("/api/instellingen")[1]["opgehaald"], [])
+        urllib.request.urlopen(self.url + "/", timeout=5).read()
+        self.assertAlmostEqual(self.vraag("/api/instellingen")[1]["opgehaald"][0], time.time(), delta=5)
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_rekeningen(self):
+        nep = self.kern
+        nep.wijzig({"simulatie": False})
+        self.assertEqual(self.vraag("/api/jaren")[1], {"jaren": [], "rijen": [], "sinds": None})  # iedereen begint met een lege lijst
+        self.assertEqual(self.vraag("/api/rekening", REKENINGEN[0])[0], 200)
+        goed = {"van": "2020-04-01", "tot": "2021-04-01", "afname": 1500, "levering": 1300.5, "gas": 0}
+        for fout in ({"van": "2020-02-30"}, {"van": None}, {"tot": "2020-04-01"}, {"tot": "2999-01-01"}, {"van": "2018-01-01"}, {"tot": "2021-04-02"},
+                     {"afname": True}, {"levering": -1}, {"gas": None}, {"oud": 5}, {"oud": "2001-01-01"}, {"wis": True}):
+            self.assertEqual(self.vraag("/api/rekening", dict(goed, **fout))[0], 400, fout)
+        self.assertEqual(self.vraag("/api/rekening", goed)[0], 200)
+        self.assertEqual(self.vraag("/api/rekening", dict(goed, oud="2020-04-01", afname=1600))[0], 200)
+        lijst = kern.laad_config(nep.config_pad)["rekeningen"]
+        self.assertEqual((len(lijst), lijst[0]["afname"], lijst[0]["van"]), (2, 1600, "2020-04-01"))
+        self.assertEqual(self.vraag("/api/rekening", {"oud": "2020-04-01", "wis": True})[0], 200)
+        self.assertEqual(nep.cfg["rekeningen"], [REKENINGEN[0]])
+
+    def test_datum_van_de_meters(self):
+        self.assertIsNone(self.vraag("/api/live")[1]["p1"]["sinds"])  # niet bij verzonnen cijfers
+        self.kern.wijzig({"simulatie": False})
+        self.assertEqual(self.vraag("/api/live")[1]["p1"]["sinds"], None)
+        for fout in (None, 5, "15-6-2024", "2026-02-30", "2026-1-1", "2999-01-01"):
+            self.assertEqual(self.vraag("/api/meters", {"sinds": fout})[0], 400)
+        for goed in ("2025-03-01", ""):
+            self.assertEqual(self.vraag("/api/meters", {"sinds": goed})[0], 200)
+            self.assertEqual(self.vraag("/api/live")[1]["p1"]["sinds"], goed or None)
+            self.assertEqual(self.vraag("/api/instellingen")[1]["meters"], {"sinds": goed})
+            self.assertEqual(kern.laad_config(self.kern.config_pad)["meters"], {"sinds": goed})
+        self.assertEqual(kern.STANDAARD["meters"], {"sinds": ""})
+
+    def koppel_nep_homebridge(self, **extra):
+        nep = nep_homebridge()
+        self.addCleanup(nep.server_close)
+        self.addCleanup(nep.shutdown)
+        self.kern.wijzig({"simulatie": False})
+        body = {"ip": "127.0.0.1", "poort": nep.server_address[1], "gebruiker": "lezer", "wachtwoord": "GEHEIM"}
+        return nep, self.vraag("/api/koppel/homebridge", dict(body, **extra))
+
+    def test_homebridge_koppelen(self):
+        self.assertEqual(self.vraag("/api/koppel/homebridge", {"ip": "8.8.8.8", "poort": 1, "gebruiker": "a", "wachtwoord": "b"})[0], 400)
+        nep, (status, d) = self.koppel_nep_homebridge(wachtwoord="fout")
+        self.assertEqual(status, 502)
+        self.assertIn("wachtwoord", d["fout"])
+        self.assertEqual(self.kern.cfg["homebridge"]["ip"], "")
+        status, d = self.vraag("/api/koppel/homebridge", {"ip": "127.0.0.1", "poort": nep.server_address[1], "gebruiker": "lezer", "wachtwoord": "GEHEIM"})
+        self.assertEqual((status, d["aantal"]), (200, 3))
+        with self.kern.slot:
+            self.kern._verwerk_stekkers(homebridge.Homebridge(self.kern.cfg["homebridge"]).stekkers(), time.time())
+        alles = self.vraag("/api/verbruikers?soort=dag")[1]
+        self.assertNotIn("GEHEIM", json.dumps([alles, self.vraag("/api/instellingen")[1], self.vraag("/api/live")[1]]))
+        self.assertEqual([(a["naam"], a["aan"]) for a in alles["apparaten"]], [("Tv", True), ("Stekkerdoos, Stopcontact 1", False), ("Lader", None)])
+        self.assertEqual([a["groep"] for a in alles["apparaten"]], ["muziek", "", "it"])
+        # Een naam en vermogen per stekker, zonder dat er iets naar Homebridge gaat.
+        tv = alles["apparaten"][0]["id"]
+        self.assertEqual(self.vraag("/api/verbruiker/bewaar", {"soort": "stekker", "id": tv, "naam": "Televisie", "watt": 80})[0], 200)
+        self.assertEqual(self.vraag("/api/verbruiker/bewaar", {"soort": "stekker", "id": "bestaat niet", "naam": "x"})[0], 400)
+        a = self.vraag("/api/verbruikers?soort=dag")[1]["apparaten"][0]
+        self.assertEqual((a["naam"], a["stekker"], a["watt"]), ("Televisie", "Tv", 80))
+        self.assertTrue(all(m == "GET" or p.startswith("/api/auth/") for m, p in nep.verzoeken))
+        self.assertEqual(self.vraag("/api/koppel/homebridge", {"los": True})[0], 200)
+        self.assertEqual(kern.laad_config(self.kern.config_pad)["homebridge"]["wachtwoord"], "")
+
+    def test_apparaat_met_de_hand(self):
+        self.kern.wijzig({"simulatie": False, "prijs": kern.VOORBEELDCONTRACT})
+        nu, begin = int(time.time()), int(time.time()) // 900 * 900 - 86400
+        # Een etmaal waarin het huis 4 kWh van het net, 2 kWh van de zon en niets uit een batterij gebruikte.
+        self.kern.opslag.bewaar([], [(begin, 100, 10, None, None, None, 50), (begin + 86400, 104, 10, None, None, None, 52)])
+        self.kern.opslag.bewaar_prijzen({ts: 0.1 for ts in range(begin // 3600 * 3600, nu + 3600, 3600)})
+        for goed in ({"naam": "Router", "watt": 10, "uren": 24}, {"naam": "Pomp", "watt": 60, "uren": 6}, {"naam": "Vriezer", "kwh_jaar": 175.2}):
+            self.assertEqual(self.vraag("/api/verbruiker/bewaar", dict(goed, soort="hand"))[0], 200)
+        for fout in ({"naam": " ", "watt": 1, "uren": 1}, {"naam": "x"}, {"naam": "x", "watt": -1, "uren": 1}, {"naam": "x", "watt": 1, "uren": 25},
+                     {"naam": "x", "kwh_jaar": True}, {"naam": "x", "watt": float("nan"), "uren": 1}):
+            self.assertEqual(self.vraag("/api/verbruiker/bewaar", dict(fout, soort="hand"))[0], 400)
+        self.assertEqual(self.vraag("/api/verbruikers?soort=eeuw")[0], 400)
+        d = self.vraag("/api/verbruikers?soort=jaar")[1]
+        uren = (d["huis_kwh"] is not None) and (time.time() - d["van"]) / 3600
+        for a, watt in zip(d["apparaten"], (10, 15, 20)):
+            self.assertAlmostEqual(a["kwh"], watt * uren / 1000, delta=0.002)
+            self.assertAlmostEqual(a["kosten"], a["kwh"] * prijzen.totaalprijs(self.kern._contract(), nu, 0.1), delta=0.002)
+        self.assertEqual(kern.laad_config(self.kern.config_pad)["verbruikers"]["hand"][d["apparaten"][0]["id"]]["naam"], "Router")
+        self.vraag("/api/verbruiker/wis", {"soort": "hand", "id": d["apparaten"][0]["id"]})
+        self.assertEqual([a["naam"] for a in self.vraag("/api/verbruikers?soort=dag")[1]["apparaten"]], ["Pomp", "Vriezer"])
+
+    def test_verbruikers_zonder_zonnepanelen(self):
+        """Zonder panelen is het huisverbruik al volledig bekend; met niet-gekoppelde panelen niet."""
+        self.kern.wijzig({"simulatie": False})
+        begin = int(time.time()) // 900 * 900 - 86400
+        self.kern.opslag.bewaar([], [(begin, 100, 10, None, None, None, None), (begin + 86400, 104, 11, None, None, None, None)])
+        self.assertIsNone(self.vraag("/api/verbruikers?soort=jaar")[1]["huis_kwh"])
+        self.vraag("/api/zon/panelen", {"heeft": False})
+        with self.kern.slot:
+            self.kern.cfg["p1"]["ip"] = "127.0.0.1"
+            self.kern.p1.gelukt({"net_w": 250, "afname_kwh": None, "levering_kwh": None, "gas_m3": None}, time.time())
+            d = self.kern.verbruikers("jaar")
+        self.assertEqual((d["huis_w"], d["volledig"]), (250, True))
+        self.assertGreater(d["huis_kwh"], 0)
+
+    def test_vaste_tijden(self):
+        """Koken van 17:30 tot 18:30 telt alleen in die twee uren mee, en bij Nu alleen tussen die tijden."""
+        self.kern.wijzig({"simulatie": False, "prijs": kern.VOORBEELDCONTRACT})
+        for fout in ({"van": "17:30"}, {"van": "17:30", "tot": "24:00"}, {"van": "17:30", "tot": "17:30"}, {"van": 5, "tot": 6}, {"van": "17:30", "tot": "18:30", "dagen": "nooit"}):
+            self.assertEqual(self.vraag("/api/verbruiker/bewaar", dict(fout, soort="hand", naam="Koken", watt=1000))[0], 400)
+        self.assertEqual(self.vraag("/api/verbruiker/bewaar", {"soort": "hand", "naam": "Koken", "watt": 1000, "van": "17:30", "tot": "18:30"})[0], 200)
+        dag = opslag.grenzen("dag", "2026-12-28")
+        nu = [dag[0] + 20 * 3600]
+        kern.time = type("Klok", (), {"time": staticmethod(lambda: nu[0]), "sleep": time.sleep})
+        self.addCleanup(setattr, kern, "time", time)
+        with self.kern.slot:
+            self.kern.opslag.bewaar([], [(dag[0], 100, 10, None, None, None, 50), (nu[0], 102, 10, None, None, None, 52)])
+            self.kern.opslag.bewaar_prijzen({ts: 0.3 if ts == dag[17] else 0.1 for ts in dag[:-1]})
+            d = self.kern.verbruikers("dag")
+            a = d["apparaten"][0]
+            self.assertEqual({i: k for i, k in enumerate(a["delen"]) if k}, {17: 0.5, 18: 0.5})
+            self.assertAlmostEqual(a["kosten"], 0.5 * prijzen.totaalprijs(self.kern._contract(), nu[0], 0.3) + 0.5 * prijzen.totaalprijs(self.kern._contract(), nu[0], 0.1), 3)
+            self.assertEqual((a["kwh"], a["nu_w"], a["groep"], d["huis_kwh"]), (1, 0, "keuken", 4))
+            self.assertEqual(d["stromen"], {"opwek_kwh": 2, "geladen_kwh": None, "ontladen_kwh": None})
+            self.assertEqual(([v["deel"] for v in d["vakjes"]], d["vakjes"][3]["huis_kwh"]), (list(range(20)) + [None] * 4, 0.2))
+            self.assertEqual(sum(k > 0 for k in self.kern.verbruikers("jaar")["apparaten"][0]["delen"]), 1)
+            nu[0] = dag[18]
+            self.assertEqual(self.kern.verbruikers("dag")["apparaten"][0]["nu_w"], 1000)
+
+    def test_vensters(self):
+        van, _, tot = opslag.grenzen("week", "2026-12-28")[:3]  # maandag en dinsdag
+        def uren(**h):
+            return [((a - van) / 3600, (b - van) / 3600) for a, b in verbruikers.vensters(h, van, tot)]
+        self.assertEqual(uren(van="22:00", tot="01:00"), [(0, 1), (22, 25), (46, 48)])  # over middernacht, ook die van zondag
+        self.assertEqual(uren(van="22:00", tot="01:00", dagen="weekend"), [(0, 1)])
+        self.assertEqual(uren(van="22:00", tot="00:00", dagen="week"), [(22, 24), (46, 48)])
+        # De nacht waarin de klok een uur vooruit gaat duurt van 01:00 tot 04:00 twee uur.
+        a, b = opslag.grenzen("dag", "2026-03-29")[0::23]
+        self.assertEqual([y - x for x, y in verbruikers.vensters({"van": "01:00", "tot": "04:00"}, a, b)], [7200])
+
+    def test_maanden(self):
+        """Een cv-pomp draait van oktober tot en met april: in de zomer telt die niet mee en de kWh per jaar vallen in het seizoen."""
+        self.kern.wijzig({"simulatie": False})
+        basis = {"soort": "hand", "naam": "Cv-pomp"}
+        for fout in ([10], [0, 4], [10, 13], ["10", 4], [True, 4], "10-4"):
+            self.assertEqual(self.vraag("/api/verbruiker/bewaar", dict(basis, kwh_jaar=200, maanden=fout))[0], 400)
+        for goed in ({"kwh_jaar": 200}, {"watt": 24, "uren": 12}, {"watt": 100, "van": "22:00", "tot": "02:00"}):
+            self.assertEqual(self.vraag("/api/verbruiker/bewaar", dict(basis, maanden=[10, 4], **goed))[0], 200)
+        jaar = opslag.grenzen("jaar", "2026-12-28")
+        nu = [jaar[12] - 1]
+        kern.time = type("Klok", (), {"time": staticmethod(lambda: nu[0]), "sleep": time.sleep})
+        self.addCleanup(setattr, kern, "time", time)
+
+        def lees(soort):
+            with self.kern.slot:
+                return self.kern.verbruikers(soort)["apparaten"]
+        self.kern.opslag.bewaar([], [(jaar[0], 100, 10, None, None, None, 50), (jaar[12], 1100, 10, None, None, None, 52)])
+        label, uren, tijden = lees("jaar")
+        self.assertAlmostEqual(label["kwh"], 200, 1)
+        self.assertEqual([round(d) for d in label["delen"]], [29, 26, 29, 28, 0, 0, 0, 0, 0, 29, 28, 29])
+        self.assertEqual([i + 1 for i, d in enumerate(uren["delen"]) if d], [1, 2, 3, 4, 10, 11, 12])
+        # De nacht van 30 april hoort bij april, ook na middernacht.
+        self.assertEqual([round(d, 1) for d in tijden["delen"][3:10]], [12, 0.2, 0, 0, 0, 0, 12.2])
+        self.assertEqual([round(a["nu_w"], 1) for a in (label, uren)], [39.3, 12])
+        nu[0] = jaar[6] + 86400
+        self.assertEqual([(a["nu_w"], a["kwh"]) for a in lees("dag")], [(0, 0)] * 3)
+        self.assertTrue(verbruikers.in_maand({"maanden": [12, 1]}, 1) and verbruikers.in_maand({"maanden": [6, 8]}, 7))
+        self.assertFalse(verbruikers.in_maand({"maanden": [12, 1]}, 2) or verbruikers.in_maand({"maanden": [6, 8]}, 9))
+
+    def test_groepen(self):
+        self.kern.wijzig({"simulatie": False})
+        for naam in ("Muziek keuken", "Router", "Apparaat"):
+            self.vraag("/api/verbruiker/bewaar", {"soort": "hand", "naam": naam, "watt": 10, "uren": 24})
+
+        def nu():
+            d = self.vraag("/api/verbruikers?soort=dag")[1]
+            namen = {g["id"]: g["naam"] for g in d["groepen"]}
+            return d, {a["naam"]: namen.get(a["groep"], "") for a in d["apparaten"]}
+        d, wat = nu()
+        self.assertEqual([g["naam"] for g in d["groepen"]], ["Netwerk", "Verwarming", "Koelen", "Verlichting", "Muziek en tv", "IT-apparatuur", "Keuken", "Opwekken/leveren stroom"])
+        self.assertEqual(wat, {"Muziek keuken": "Muziek en tv", "Router": "Netwerk", "Apparaat": ""})
+        apparaat = d["apparaten"][2]["id"]
+        groepen = [{"id": g["id"], "naam": g["naam"]} for g in d["groepen"] if g["id"] != "netwerk"]
+        groepen[0]["naam"] = "Warmte"
+        self.assertEqual(self.vraag("/api/verbruiker/indelen", {"groepen": groepen + [{"id": "nieuw1", "naam": "Schuur"}], "indeling": {apparaat: "nieuw1"}})[0], 200)
+        d, wat = nu()
+        self.assertEqual(wat, {"Muziek keuken": "Muziek en tv", "Router": "", "Apparaat": "Schuur"})
+        kleuren = {g["naam"]: g["kleur"] for g in d["groepen"]}
+        self.assertEqual((kleuren["Warmte"], kleuren["Keuken"], kleuren["Schuur"]), (1, 6, 0))  # kleuren van bestaande groepen blijven
+        self.assertEqual(kern.laad_config(self.kern.config_pad)["verbruikers"]["groepen"], d["groepen"])
+        self.assertEqual([g["naam"] for g in kern.STANDAARD["verbruikers"]["groepen"]][0], "Netwerk")
+        g = {"id": "a", "naam": "A"}
+        for fout in ({"groepen": [g, {"id": "b", "naam": "a"}], "indeling": {}}, {"groepen": [{"id": "a", "naam": "Overig"}], "indeling": {}},
+                     {"groepen": [{"id": "a", "naam": " "}], "indeling": {}}, {"groepen": [g], "indeling": {apparaat: 1}}, {"groepen": "x", "indeling": {}},
+                     {"groepen": [{"id": str(i), "naam": str(i)} for i in range(9)], "indeling": {}}):
+            self.assertEqual(self.vraag("/api/verbruiker/indelen", fout)[0], 400)
+        self.assertEqual(self.vraag("/api/verbruiker/bewaar", {"soort": "hand", "naam": "x", "watt": 1, "uren": 1, "groep": "weg"})[0], 400)
+
+    def test_stekker_meten_en_tellen(self):
+        """Hele keten: de batterij vangt de tv op, toch komt er 100 W uit."""
+        self.kern.wijzig({"simulatie": False})
+        self.kern.cfg["batterij"]["ip"] = "127.0.0.1"
+        self.kern.cfg["homebridge"].update(ip="127.0.0.1", vanaf=1)
+        echt, t0 = kern.time.time, int(time.time()) // 3600 * 3600 - 7200
+        nu = [t0]
+        kern.time = type("Klok", (), {"time": staticmethod(lambda: nu[0]), "sleep": time.sleep})
+        self.addCleanup(setattr, kern, "time", time)
+        k = self.kern
+        with k.slot:
+            k.p1.ts = k.accu.ts = 0
+            for stap in range(0, 1200, 5):
+                nu[0], aan = t0 + stap, stap >= 300 and stap < 900
+                if stap % 15 == 0:
+                    accu = {"vermogen_w": -400 - (100 if aan else 0), "soc": 50, "geladen_kwh": 1, "ontladen_kwh": 1}
+                    k._verwerk(p1={"net_w": 0, "afname_kwh": None, "levering_kwh": None, "gas_m3": None}, accu=accu)
+                if stap % 10 == 0:
+                    k._verwerk_stekkers([{"id": "tv", "naam": "Tv", "aan": aan}], nu[0])
+            d = k.verbruikers("jaar")
+            a = d["apparaten"][0]
+        self.assertEqual((d["huis_w"], d["volledig"], a["nu_w"], round(sum(a["delen"]), 3)), (400, False, 0, a["kwh"]))
+        self.assertEqual((a["gemeten_watt"], a["keren"], a["wisselt"]), (100, 2, False))
+        self.assertAlmostEqual(a["uren_aan"], 600 / 3600, 2)
+        self.assertAlmostEqual(a["kwh"], 100 * 600 / 3600 / 1000, 3)
+        with k.slot:
+            k.wis_verbruiker("stekker", "tv")
+            self.assertEqual(k.verbruikers("jaar")["apparaten"][0]["keren"], 0)
+            # Na een onderbreking telt de tussentijd niet mee en wordt er niets gemeten.
+            k._verwerk_stekkers([{"id": "tv", "naam": "Tv", "aan": True}], nu[0] + 5000)
+            self.assertEqual((k.stekkertijd, k.schakelmeter.open), ({}, []))
+
+    def test_scenes_tellen_niet_mee(self):
+        nep, _ = self.koppel_nep_homebridge()
+        nep.lijst = [(1, "Outlet", "Tv", "Tv", True), (2, "Switch", "Alles uit", "Alles uit", False, "scene"), (3, "Switch", "Scene lamp", "Scene lamp", False),
+                     (4, "Outlet", "switch_inching", "Tv", False), (5, "Switch", "Ventilator", "Ventilator", False)]
+        k = self.kern
+        with k.slot:
+            k._verwerk_stekkers(homebridge.Homebridge(k.cfg["homebridge"]).stekkers(), time.time())
+            lijst = k.stekkers.data
+
+        def telt():
+            return [a["naam"] for a in self.vraag("/api/verbruikers?soort=dag")[1]["apparaten"] if a["meetellen"]]
+        # Alleen het model telt: een echte stekker die toevallig "Scene lamp" heet, blijft staan.
+        self.assertEqual(telt(), ["Tv", "Scene lamp", "Ventilator"])
+        tv, scene, lamp, _, ventilator = [s["id"] for s in lijst]
+        self.vraag("/api/verbruiker/bewaar", {"soort": "stekker", "id": scene, "naam": "Uitknop"})  # alleen een naam geven zet hem niet aan
+        self.assertEqual(telt(), ["Tv", "Scene lamp", "Ventilator"])
+        self.assertEqual(self.vraag("/api/verbruiker/kies", {"keuze": {lamp: "ja"}})[0], 400)
+        self.assertEqual(self.vraag("/api/verbruiker/kies", {"keuze": {lamp: False, tv: False}})[0], 200)
+        self.assertEqual(telt(), ["Ventilator"])
+        self.vraag("/api/verbruiker/bewaar", {"soort": "stekker", "id": lamp, "naam": "Lamp"})  # hernoemen bewaart de keuze
+        self.assertEqual(telt(), ["Ventilator"])
+        # Scenes en uitgevinkte schakelaars verstoren geen meting, een uitgevinkt stopcontact wel.
+        with k.slot:
+            k.schakelmeter.open = []
+            k._verwerk_stekkers([dict(s, aan=not s["aan"]) for s in lijst if s["geen_stekker"] != "instelling"], k.stekkers.ts + 10)
+            self.assertEqual({w[2] for w in k.schakelmeter.open}, {tv, ventilator})
+        self.vraag("/api/verbruiker/kies", {"keuze": {scene: True}})
+        self.assertIn("Uitknop", telt())
+
+
+class NepHomebridge(BaseHTTPRequestHandler):
+    """Vorm van de antwoorden volgens homebridge-config-ui-x 5.31."""
+
+    def log_message(self, *_):
+        pass
+
+    def antwoord(self, status, d):
+        self.server.verzoeken.append((self.command, self.path))
+        NepP1.antwoord(self, status, d)
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/api/auth/noauth":
+            return self.antwoord(401, {"statusCode": 401})
+        if body != {"username": "lezer", "password": "GEHEIM"}:
+            return self.antwoord(403, {"statusCode": 403})
+        self.server.token = "T%d" % len(self.server.verzoeken)
+        self.antwoord(201, {"access_token": self.server.token, "token_type": "Bearer", "expires_in": 28800})
+
+    def do_GET(self):
+        if self.headers.get("Authorization") != "Bearer %s" % self.server.token:
+            return self.antwoord(401, {"statusCode": 401})
+        if self.server.dicht:
+            return self.antwoord(400, {"message": "Homebridge must be running in insecure mode to access accessories."})
+
+        def dienst(aid, soort, naam, apparaat, aan, model="stekker-x1"):
+            return {"aid": aid, "iid": 10, "type": soort, "serviceName": naam, "uniqueId": "u%d" % aid, "instance": {"username": "0E:AA"},
+                    "accessoryInformation": {"Name": apparaat, "Model": model}, "values": {}, "serviceCharacteristics": [{"type": "On", "value": aan}]}
+        standaard = [(1, "Outlet", "Tv", "Tv", True), (2, "Outlet", "Stopcontact 1", "Stekkerdoos", 0),
+                     (3, "Switch", "Lader", "Lader", None), (4, "Lightbulb", "Lamp", "Lamp", True)]
+        self.antwoord(200, [dienst(*d) for d in self.server.lijst or standaard] + [{"type": "Outlet", "serviceCharacteristics": []}])
+
+
+def nep_homebridge():
+    srv = HTTPServer(("127.0.0.1", 0), NepHomebridge)
+    srv.verzoeken, srv.token, srv.dicht, srv.lijst = [], None, False, []
+    return in_draad(srv)
+
+
+class HomebridgeTest(unittest.TestCase):
+    def setUp(self):
+        self.srv = nep_homebridge()
+        self.addCleanup(self.srv.server_close)
+        self.addCleanup(self.srv.shutdown)
+
+    def maak(self, **extra):
+        return homebridge.Homebridge(dict({"ip": "127.0.0.1", "poort": self.srv.server_address[1], "gebruiker": "lezer", "wachtwoord": "GEHEIM"}, **extra))
+
+    def test_opnieuw_aanmelden_als_de_aanmelding_verloopt(self):
+        h = self.maak()
+        eerst = h.stekkers()
+        self.srv.token = "verlopen"
+        self.assertEqual(h.stekkers(), eerst)
+        self.assertEqual(len([p for m, p in self.srv.verzoeken if m == "POST"]), 2)
+
+    def test_uitleg_bij_fouten(self):
+        with self.assertRaises(homebridge.AanmeldFout):
+            self.maak(gebruiker="", wachtwoord="").stekkers()
+        self.srv.dicht = True
+        with self.assertRaisesRegex(homebridge.HomebridgeFout, "insecure mode"):
+            self.maak().stekkers()
+        with self.assertRaisesRegex(homebridge.HomebridgeFout, "niet bereikbaar"):
+            self.maak(poort=1).stekkers()
+
+
+class SchakelmeterTest(unittest.TestCase):
+    def meet(self, huis, wissels=((300, "a", True),), zon=lambda t: True):
+        m = verbruikers.Schakelmeter(15)
+        for t in range(0, 600, 5):
+            if t % 15 == 0:
+                m.meet(t, huis(t), zon(t))
+            for w in wissels:
+                if w[0] == t:
+                    m.wissel(t - 10, t, w[1], w[2])
+        return m.klaar(600)
+
+    def test_aan_en_uit(self):
+        self.assertEqual(self.meet(lambda t: 200 + (60 if t >= 295 else 0))[0][2:], (60, None))
+        self.assertEqual(self.meet(lambda t: 200 + (60 if t < 295 else 0), ((300, "a", False),))[0][2:], (60, None))
+
+    def test_onbruikbare_metingen(self):
+        self.assertIn("nog een stekker", self.meet(lambda t: 200, ((300, "a", True), (350, "b", True)))[0][3])
+        self.assertIn("wisselde", self.meet(lambda t: 200 + (t // 15 % 2) * 300)[0][3])
+        self.assertIn("zonnepanelen", self.meet(lambda t: 200, zon=lambda t: t < 340)[0][3])
+        self.assertIn("te weinig", self.meet(lambda t: 200, ((20, "a", True),))[0][3])
+
+    def test_schatting(self):
+        self.assertEqual(verbruikers.schatting([]), (None, False))
+        self.assertEqual(verbruikers.schatting([60, 62, 1500]), (62, False))  # één uitschieter telt niet
+        self.assertEqual(verbruikers.schatting([-4]), (0, False))
+        self.assertTrue(verbruikers.schatting([20, 100, 200])[1])
+
+
+REKENINGEN = [{"van": "2021-04-01", "tot": "2022-04-01", "afname": 2000, "levering": 1000, "gas": 800},  # verzonnen
+              {"van": "2022-04-01", "tot": "2023-04-01", "afname": 2200, "levering": 1100, "gas": 900},
+              {"van": "2023-04-01", "tot": "2024-04-01", "afname": 2100, "levering": 1200, "gas": 700}]
+
+
+class EerdereJarenTest(unittest.TestCase):
+    R, SINDS = REKENINGEN, date(2024, 6, 1)
+
+    @staticmethod
+    def stand(d):  # 5 kWh, 2 kWh en 1 m³ per dag sinds de meters er zijn
+        n = (d - date(2024, 6, 1)).days
+        return [5 * n, 2 * n, n]
+
+    def test_kalenderjaren(self):
+        d = jaren.overzicht(self.R, self.SINDS, self.stand, date(2024, 7, 1))
+        j = {x["jaar"]: x for x in d["jaren"]}
+        for jaar, onder, boven in ((2022, (2000, 1000, 800), (2200, 1100, 900)), (2023, (2100, 1100, 700), (2200, 1200, 900))):
+            self.assertTrue(j[jaar]["geschat"])
+            for w, a, b in zip(j[jaar]["waarden"], onder, boven):
+                self.assertTrue(a <= w <= b, (jaar, w))
+        self.assertEqual(j[2021]["afgeleid"], {"van": "2021-01-01", "tot": "2021-04-01", "jaren": [2022, 2023, 2024]})
+        self.assertEqual((j[2024]["waarden"], j[2024]["wacht"]), (None, "2025-04-01"))  # april en mei zijn nog niet bekend
+        self.assertEqual([(r["soort"], r["dagen"]) for r in d["rijen"]],
+                         [("rekening", 365), ("rekening", 365), ("rekening", 366), ("gat", 61), ("meters", 30)])
+
+    def test_jaarafrekening_over_de_meters_heen(self):
+        extra = {"van": "2024-04-01", "tot": "2025-04-01", "afname": 2020, "levering": 1108, "gas": 404}  # 304 dagen met meters
+        stukken = jaren._stukken(self.R + [extra], self.SINDS, self.stand)
+        self.assertEqual(stukken[-1], (date(2024, 4, 1), self.SINDS, [500, 500, 100]))
+        # Pas later ingevuld geeft hetzelfde: het gaat om de einddatum van de rekening, niet om vandaag.
+        a, b = (jaren.overzicht(self.R + [extra], self.SINDS, self.stand, d)["jaren"] for d in (date(2025, 4, 3), date(2025, 9, 1)))
+        self.assertEqual(a[3], b[3])
+        self.assertIsNotNone(a[3]["waarden"])
+        self.assertEqual((a[4]["waarden"], a[4]["geschat"], a[4]["tot_nu"]), ([460, 184, 92], False, True))
+
+    def test_totaal_blijft_gelijk(self):
+        d = jaren.overzicht([dict(self.R[0], van="2021-01-01", tot="2022-01-01")], None, None, date(2022, 1, 1))
+        self.assertEqual((d["jaren"][0]["waarden"], d["jaren"][0]["geschat"]), ([2000, 1000, 800], False))
+
+    def test_kier_en_gat(self):
+        r = [dict(self.R[0], tot="2022-03-31"), self.R[1]]
+        self.assertEqual([x["soort"] for x in jaren.overzicht(r, None, None, date(2023, 4, 1))["rijen"]], ["rekening"] * 2)
+        d = jaren.overzicht([self.R[0], self.R[2]], None, None, date(2024, 4, 1))
+        self.assertEqual([x["waarden"] is None for x in d["jaren"]], [False, True, True, False])
+        self.assertEqual(d["jaren"][1]["wacht"], "")
+        self.assertEqual(jaren.overzicht([], None, None, date(2024, 4, 1)), {"jaren": [], "rijen": [], "sinds": None})
+
+    def maak_opslag(self):
+        map_ = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, map_)
+        o = opslag.Opslag(os.path.join(map_, "t.db"))
+        self.addCleanup(o.sluit)
+        return o
+
+    def test_meterstand(self):
+        o = self.maak_opslag()
+        o.meld_netbron(900, "batterij")
+        o.bewaar([], [(900, 5000)])
+        self.assertIsNone(o.eerste_meterstand())
+        o.meld_netbron(1000, "p1")
+        o.bewaar([], [(1800, 10), (2700, 20)])
+        self.assertEqual(o.eerste_meterstand(), 1800)
+        for ts, goed in ((0, 0), (900, 5), (1800, 10), (2250, 15), (3600, 30), (9000, 30)):
+            self.assertEqual(o.stand_op("afname_kwh", ts, 0, (3600, {"afname_kwh": 30})), goed, ts)
+        self.assertEqual(o.stand_op("afname_kwh", 9000, 0, None), 20)
+        self.assertIsNone(o.stand_op("gas_m3", 9000, 0, None))
+        self.assertIsNone(o.stand_op("afname_kwh", 1700, None, None))
+
+    def test_oude_en_nieuwe_meters(self):
+        """Een meter die er al jaren hangt telt pas vanaf het koppelen; anders zou de app oude jaren verzinnen."""
+        k = kern.Kern.__new__(kern.Kern)
+        k.opslag, k.cfg = self.maak_opslag(), {"simulatie": False, "meters": {"sinds": ""}}
+        eerste = opslag.grenzen("dag", str(date.today() - timedelta(days=10)))[0] + 43200
+        k.opslag.meld_netbron(eerste, "p1")
+        k.opslag.bewaar([], [(eerste + 86400 * i, 5000 + 10 * i, 3000, 900 + i) for i in range(10)])
+        laatste = (int(time.time()), {"afname_kwh": 5200, "levering_kwh": 3000, "gas_m3": 950})
+        for sinds in ("", "2015-03-01"):
+            k.cfg["meters"]["sinds"] = sinds
+            begin, stand = k._meterstand(laatste)
+            self.assertEqual((begin, stand(begin)), (date.today() - timedelta(days=9), [0, 0, 0]))
+            self.assertAlmostEqual(stand(begin + timedelta(days=3))[0], 30, delta=0.5)
+            self.assertAlmostEqual(stand(date.today())[0], 195, delta=0.5)
+        k.cfg["meters"]["sinds"] = str(date.today() - timedelta(days=40))
+        begin, stand = k._meterstand(laatste)
+        self.assertEqual((str(begin), stand(date.today())), (k.cfg["meters"]["sinds"], [5200, 3000, 950]))

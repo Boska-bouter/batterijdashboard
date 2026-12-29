@@ -4,13 +4,15 @@ Een dashboard voor thuis, voor klanten van NextEnergy met de plug-in batterij (F
 scherm wat je batterij, het stroomnet en je zonnepanelen doen, wat stroom per uur kost en wat de batterij opbrengt.
 
 > **Dit is geen officiële app van NextEnergy.** Het project is niet gemaakt, goedgekeurd of ondersteund door NextEnergy,
-> FoxESS, SolarEdge, HomeWizard of EnergyZero. Je gebruikt het op eigen risico. Aan de cijfers kun je geen rechten ontlenen.
+> FoxESS, SolarEdge, HomeWizard, Homebridge of EnergyZero. Je gebruikt het op eigen risico. Aan de cijfers kun je geen rechten ontlenen.
 
 ![Het dashboard met verzonnen cijfers](docs/voorbeeld-met-zonnepanelen.png)
 
 *Alle cijfers op de afbeeldingen zijn verzonnen.* [Zo ziet het eruit zonder zonnepanelen.](docs/voorbeeld-zonder-zonnepanelen.png)
 
 - **Alleen uitlezen.** De app stuurt de batterij en de omvormer nooit aan. De NextEnergy-app blijft gewoon werken.
+- **Zien waar je stroom heen gaat.** Per apparaat of groep, met stekkers uit Homebridge of met apparaten die je zelf invult.
+- **Eerdere jaren.** Vul je energierekeningen in en vergelijk je verbruik per kalenderjaar.
 - **Je metingen blijven thuis.** Geen cloud, geen account, geen Docker. Alleen voor de stroomprijzen is internet nodig, en daarbij gaat alleen een datum mee.
 - **Eerst proberen kan.** Zonder gekoppelde apparaten toont de app verzonnen cijfers.
 
@@ -23,8 +25,8 @@ scherm wat je batterij, het stroomnet en je zonnepanelen doen, wat stroom per uu
 | **Zonnepanelen** | Niet nodig. Alleen omvormers van **SolarEdge** zijn te koppelen. |
 | **P1-meter** | Niet nodig: de batterij geeft meestal zelf door wat je van het net afneemt. Met een **HomeWizard P1-meter** zie je ook gas en je echte meterstanden. |
 
-De app is in het echt gebruikt op één Synology-NAS met een batterij en een SolarEdge-omvormer. De koppeling met de HomeWizard
-is alleen getest met een nagemaakte meter, en andere Linux-computers zijn nog niet geprobeerd.
+De app is in het echt gebruikt op één Synology-NAS, met een batterij, een SolarEdge-omvormer, een HomeWizard P1-meter en Homebridge.
+Andere Linux-computers zijn nog niet geprobeerd.
 
 ## Installeren op een Synology-NAS
 
@@ -72,6 +74,44 @@ belastingkorting zijn landelijk en staan al ingevuld. Die van 2027 waren bij het
 **4. HomeWizard P1-meter, als je die hebt.** Installeer hem eerst met de HomeWizard-app. Vul het IP-adres in, kies Koppelen en druk
 binnen een minuut op de knop van de meter. Lukt dat niet, zet dan in de HomeWizard-app bij Instellingen > Meters > je meter
 "Lokale API" aan en kies in het dashboard "Oude API (v1)".
+Weet je sinds wanneer je stroom- en gasmeter er hangen, vul die datum dan ook in. Hij staat daarna bij de meterstanden.
+
+## Verbruikers
+
+Met de knop **Verbruikers** zie je waar je stroom heen gaat, per groep en per apparaat. **Nu** toont watt, de andere tabbladen tonen
+kWh sinds het begin van de dag, de week, de maand of het jaar. De lijst begint leeg.
+
+![Verbruikers met verzonnen cijfers](docs/voorbeeld-verbruikers.png)
+
+**Stekkers uit Homebridge.** Gebruik je [Homebridge](https://homebridge.io), kies dan **Homebridge koppelen**. Draait het op dezelfde
+computer, laat het adres dan op `127.0.0.1` staan. De poort is meestal 8581. In de instellingen van de Homebridge UI moet het bedienen
+van accessoires (insecure mode) aan staan. Maak in Homebridge liefst een aparte gebruiker voor deze app, zonder beheerdersrechten en
+zonder 2FA. De app leest alleen welke stekkers aan staan en schakelt niets.
+
+De stekkers hoeven zelf niets te meten. Gaat er een aan of uit, dan vergelijkt de app het huisverbruik van ruim een minuut ervoor met dat
+van ruim een minuut erna. Schakel een stekker daarvoor een paar keer, met steeds minstens drie minuten ertussen. Het blijft een
+**schatting**: onder ongeveer 10 W is het verschil meestal te klein, en een apparaat dat steeds wisselt klopt minder goed. Je kunt het
+vermogen ook zelf invullen. Met **Stekkers kiezen** bepaal je wat meetelt.
+
+**Apparaten zonder stekker** voeg je toe met **Apparaat toevoegen**: op vaste tijden (koken, lampen), een aantal uren per dag (router,
+pomp) of met de kWh per jaar van het energielabel (koelkast). Wordt iets maar een deel van het jaar gebruikt, kies dan ook de maanden.
+Weet je het vermogen niet, kies dan **Vermogen nu meten**.
+
+De app deelt apparaten in op hun naam. Met **Indelen** pas je dat aan en maak je eigen groepen, hooguit acht. **Overig** is het gemeten
+huisverbruik min alle apparaten in de lijst. Staat dat onder nul, dan zijn je apparaten samen te hoog ingesteld. Heb je zonnepanelen die
+niet zijn gekoppeld, dan is je huisverbruik niet bekend en ontbreekt Overig.
+
+## Eerdere jaren
+
+Met de knop **Eerdere jaren** vergelijk je per kalenderjaar hoeveel stroom je van het net haalde en teruggaf, en hoeveel gas je
+gebruikte. Neem met **Rekening toevoegen** van elke jaarafrekening de periode en de drie totalen over.
+
+- Een rekening loopt meestal niet van januari tot januari. De app verdeelt hem over de dagen en houdt rekening met zomer en winter.
+  Zo'n jaar heet daarom geschat. Het totaal van elke rekening blijft precies gelijk en staat in de tabel eronder.
+- Met een HomeWizard P1-meter tellen de echte meterstanden mee vanaf de eerste hele dag na het koppelen. Zijn je meters hooguit drie maanden
+  voor het koppelen geplaatst en heb je die datum ingevuld, dan tellen ze vanaf de plaatsing. Er telt niets dubbel, ook niet als een rekening doorloopt.
+- Ontbreekt er een rekening, dan staat dat erbij. Alleen het begin van het eerste jaar, hooguit drie maanden, schat de app met dezelfde
+  dagen in andere jaren.
 
 ## Wat betekenen de cijfers?
 
@@ -108,9 +148,12 @@ Metingen beginnen op het moment van koppelen. Eerdere historie haalt de app niet
   beginnen. Binnen een minuut werkt de app zichzelf bij. Je instellingen en metingen in `data` blijven staan.
   Onderaan bij Instellingen zie je welke versie draait en welke zip is gevonden.
 - **Herstarten:** voer de taak opnieuw uit. **Stoppen:** maak een tweede taak met `sh /pad/naar/start.sh stop`.
-- **Back-up:** neem de map `data` mee. Daarin staat ook het token van de P1-meter, dus deel die map met niemand.
+- **Back-up:** neem de map `data` mee. Daarin staan ook het token van de P1-meter, je energierekeningen en,
+  als je Homebridge koppelt, de gebruikersnaam en het wachtwoord daarvan. Deel die map dus met niemand.
 - **Meer instellingen:** in `data/config.json` kun je, met de app gestopt, onder meer `poort` (8585) en `opslaan_elke_minuten` (5) aanpassen.
   Geen prijzen ophalen? Zet bij `prijs` de waarde `aan` op `false`.
+- **Wit scherm na rust van een tablet:** in rust staat de pagina stil en bij het wakker worden tekent hij alles opnieuw. Blijft het scherm
+  toch wit, open de app dan opnieuw. Onderaan bij Instellingen staat een logboek van rust en wakker worden, dat alleen op dat apparaat wordt bewaard.
 - **Slaapstand:** de app schrijft elke 5 minuten naar schijf, waardoor de schijven van je NAS meestal niet in slaap gaan.
 
 ## Vragen en meehelpen

@@ -29,6 +29,8 @@ class Opslag:
             CREATE TABLE IF NOT EXISTS zonbron(ts INTEGER PRIMARY KEY, bron TEXT);
             CREATE TABLE IF NOT EXISTS zonvermogen(ts INTEGER PRIMARY KEY, zon_w REAL);
             CREATE TABLE IF NOT EXISTS prijs(ts INTEGER PRIMARY KEY, kaal REAL);
+            CREATE TABLE IF NOT EXISTS stekker_aan(uur INTEGER, stekker TEXT, seconden REAL, PRIMARY KEY(uur, stekker));
+            CREATE TABLE IF NOT EXISTS stekker_meting(ts INTEGER, stekker TEXT, watt REAL, PRIMARY KEY(ts, stekker));
         """)
         # Bestanden van vóór versie 1.4.0 hebben deze kolom nog niet.
         if "opwek_kwh" not in [r[1] for r in self.db.execute("PRAGMA table_info(stand)")]:
@@ -142,6 +144,90 @@ class Opslag:
         tellers = ("geladen_kwh", "ontladen_kwh", "afname_kwh", "levering_kwh")
         return [(ts,) + tuple(w[t] or 0 for t in tellers) + (bekend.get(ts),)
                 for ts, w in zip(uren, self._tel(uren, KWARTIER, laatste, tellers)[0]) if w["geladen_kwh"] is not None]
+
+    def bewaar_aan(self, tijden):
+        """tijden: {(begin van het uur, stekker): seconden aan}, opgeteld bij wat er al stond."""
+        with self.slot, self.db:
+            for (uur, stekker), sec in tijden.items():
+                self.db.execute("INSERT OR IGNORE INTO stekker_aan VALUES(?,?,0)", (uur, stekker))
+                self.db.execute("UPDATE stekker_aan SET seconden=min(3600, seconden+?) WHERE uur=? AND stekker=?", (sec, uur, stekker))
+
+    def aan_per_uur(self, van, tot):
+        """{stekker: {begin van het uur: seconden aan}}"""
+        uit = {}
+        with self.slot:
+            for uur, stekker, sec in self.db.execute("SELECT * FROM stekker_aan WHERE uur>=? AND uur<?", (van // UUR * UUR, tot)):
+                uit.setdefault(stekker, {})[uur] = sec
+        return uit
+
+    def bewaar_meting(self, ts, stekker, watt):
+        with self.slot, self.db:
+            self.db.execute("INSERT OR REPLACE INTO stekker_meting VALUES(?,?,?)", (int(ts), stekker, watt))
+
+    def metingen(self, hooguit):
+        """{stekker: [watt]} met per stekker de laatste metingen, de nieuwste eerst."""
+        uit = {}
+        with self.slot:
+            for stekker, watt in self.db.execute("SELECT stekker, watt FROM stekker_meting ORDER BY ts DESC"):
+                lijst = uit.setdefault(stekker, [])
+                if len(lijst) < hooguit:
+                    lijst.append(watt)
+        return uit
+
+    def wis_stekker(self, stekker):
+        with self.slot, self.db:
+            self.db.execute("DELETE FROM stekker_aan WHERE stekker=?", (stekker,))
+            self.db.execute("DELETE FROM stekker_meting WHERE stekker=?", (stekker,))
+
+    def huis_vanaf(self, geen_zon=False):
+        """Vanaf wanneer het volledige huisverbruik bekend is; None zolang er zonnepanelen zijn die niet zijn gekoppeld."""
+        with self.slot:
+            net, op = self.db.execute("SELECT (SELECT min(ts) FROM stand WHERE afname_kwh IS NOT NULL), "
+                                      "(SELECT min(ts) FROM stand WHERE opwek_kwh IS NOT NULL)").fetchone()
+        if geen_zon:
+            return net
+        return None if net is None or op is None else max(net, op)
+
+    def laatste_opwek(self):
+        """Laatst bekende tellerstand van de omvormer. In het donker geeft die zelf vaak geen antwoord."""
+        with self.slot:
+            rij = self.db.execute("SELECT opwek_kwh FROM stand WHERE opwek_kwh IS NOT NULL ORDER BY ts DESC LIMIT 1").fetchone()
+        return rij and rij[0]
+
+    def eerste_meterstand(self):
+        """Tijd van de eerste echte meterstand, of None als er geen P1-meter is gekoppeld."""
+        with self.slot:
+            rij = self.db.execute("SELECT ts, bron FROM netbron ORDER BY ts DESC LIMIT 1").fetchone()
+            if not rij or rij[1] != "p1":
+                return None
+            return self.db.execute("SELECT min(ts) FROM stand WHERE afname_kwh IS NOT NULL AND ts>=?", (rij[0],)).fetchone()[0]
+
+    def stand_op(self, teller, ts, nul, laatste):
+        """Stand van een meter op tijd ts, zo nodig evenredig tussen twee metingen in. Op tijd 'nul' stond de meter op 0; None als dat niet bekend is."""
+        if nul is not None and ts <= nul:
+            return 0
+        with self.slot:
+            # Standen van vóór de laatste wissel van bron zijn tellers van een ander apparaat.
+            begin = max(nul or 0, self.db.execute("SELECT max(ts) FROM netbron").fetchone()[0] or 0)
+            vraag = "SELECT ts, {t} FROM stand WHERE {t} IS NOT NULL AND ts>=? AND ts{v}? ORDER BY ts {r} LIMIT 1"
+            voor = self.db.execute(vraag.format(t=teller, v="<=", r="DESC"), (begin, ts)).fetchone()
+            na = self.db.execute(vraag.format(t=teller, v=">", r="ASC"), (begin, ts)).fetchone()
+        if na is None and laatste and laatste[1].get(teller) is not None:
+            na = (laatste[0], laatste[1][teller])
+        if na is None:
+            return voor and voor[1]
+        if voor is None and nul is None:
+            return None
+        (t0, v0), (t1, v1) = voor or (nul, 0), na
+        return v1 if ts >= t1 else v0 + (v1 - v0) * (ts - t0) / (t1 - t0)
+
+    def huis_per_vak(self, randen, laatste, geen_zon=False):
+        """(huisverbruik in kWh tussen elke twee tijden, None waar het niet is gemeten; opwek, geladen en ontladen over de hele tijd)"""
+        with self.slot:
+            accu = self.db.execute("SELECT 1 FROM stand WHERE geladen_kwh IS NOT NULL LIMIT 1").fetchone() is not None
+        vakken = self._tel(randen, KWARTIER, laatste)[0]
+        kwh = [_huis(dict(w, opwek_kwh=0) if geen_zon else w, accu) for w in vakken]
+        return [None if k is None else max(0, k) for k in kwh], {t: _som([w[t] for w in vakken]) for t in ("opwek_kwh", "geladen_kwh", "ontladen_kwh")}
 
     def prijsstand(self, tot):
         """(eerste uur met een prijs, aantal prijzen vóór 'tot')"""
