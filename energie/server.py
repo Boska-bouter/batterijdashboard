@@ -11,11 +11,17 @@ from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import batterij, homebridge, homewizard, p1zoeker, zoeker, zon
+from . import batterij, beurten, homebridge, homewizard, p1zoeker, zoeker, zon
 from .verbruikers import MAX_GROEPEN
 
 log = logging.getLogger("energie")
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "index.html")
+
+
+def _overlap(van, tot, van2, tot2):
+    """Of twee tijdvensters op een dag elkaar raken; ze mogen over middernacht lopen."""
+    a, b, c, d = (int(t[:2]) * 60 + int(t[3:]) for t in (van, tot, van2, tot2))
+    return (c - a) % 1440 < ((b - a) % 1440 or 1440) or (a - c) % 1440 < ((d - c) % 1440 or 1440)
 
 
 class Ongeldig(Exception):
@@ -88,6 +94,7 @@ def maak_server(kern, poort, host="0.0.0.0"):
                 "/api/prijzen": lambda: kern.prijslijst(q["dag"]),
                 "/api/verloop": lambda: kern.verloop(q["dag"]),
                 "/api/verbruikers": lambda: kern.verbruikers(q["soort"]),
+                "/api/vergelijk": lambda: kern.vergelijk(q["soort"], q.get("met", "")),
                 "/api/totalen": lambda: kern.totalen(q["soort"], q["dag"]),
             }
             if url.path not in routes:
@@ -123,9 +130,10 @@ def maak_server(kern, poort, host="0.0.0.0"):
                       "/api/zon/beginstand": self._beginstand, "/api/zon/panelen": self._panelen, "/api/prijs": self._zet_prijs,
                       "/api/meters": self._zet_meterdatum,
                       "/api/rekening": self._zet_rekening,
+                      "/api/slijtage": self._zet_slijtage, "/api/aandacht": self._druk_weg,
                       "/api/koppel/homebridge": self._koppel_homebridge, "/api/verbruiker/bewaar": self._bewaar_verbruiker,
                       "/api/verbruiker/wis": self._wis_verbruiker, "/api/verbruiker/kies": self._kies_stekkers,
-                      "/api/verbruiker/indelen": self._deel_in, "/api/simulatie": self._simulatie}
+                      "/api/verbruiker/indelen": self._deel_in, "/api/verbruiker/set": self._bewaar_set, "/api/verbruiker/beurt": self._kies_beurt, "/api/simulatie": self._simulatie}
             if self.path not in routes:
                 return self._stuur(404, {"fout": "Niet gevonden"})
             self._veilig(lambda: routes[self.path](body))
@@ -142,7 +150,7 @@ def maak_server(kern, poort, host="0.0.0.0"):
         def _koppel_batterij(self, body):
             ip = _ip(body.get("ip"))
             info = batterij.lees_identiteit(ip, kern.cfg["batterij"]["poort"])
-            kern.wijzig({"batterij": {"ip": ip, "teken": "auto", "net_teken": "auto"}, "simulatie": False})
+            kern.wijzig({"batterij": {"ip": ip, "teken": "auto", "net_teken": "auto"}, "slijtage": {"capaciteit": None}, "simulatie": False})
             return {"info": info}
 
         def _zoek_batterij(self, body):
@@ -179,6 +187,19 @@ def maak_server(kern, poort, host="0.0.0.0"):
             except (TypeError, ValueError):
                 raise Ongeldig("Vul een datum in die al is geweest, bijvoorbeeld 15-6-2024.")
             return kern.zet_meterdatum(sinds)
+
+        def _zet_slijtage(self, body):
+            prijs, cycli = body.get("prijs"), body.get("cycli")
+            if prijs is None and cycli is None:
+                return kern.zet_slijtage(None, None)
+            if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in (prijs, cycli)) or not 1 <= prijs <= 100000 or not 100 <= cycli <= 100000:
+                raise Ongeldig("Vul een prijs in euro en een aantal laadcycli in, bijvoorbeeld 2000 en 5000. Of laat allebei leeg.")
+            return kern.zet_slijtage(prijs, int(cycli))
+
+        def _druk_weg(self, body):
+            if not isinstance(body.get("id"), str):
+                raise Ongeldig("Onbekend aandachtspunt.")
+            return kern.druk_weg(body["id"], body.get("normaal") is True)
 
         def _zet_rekening(self, body):
             oud, wis = body.get("oud"), body.get("wis") is True
@@ -278,16 +299,36 @@ def maak_server(kern, poort, host="0.0.0.0"):
             elif body.get("kwh_jaar") is not None:
                 uit["kwh_jaar"] = getal("kwh_jaar", 100000, "Vul het verbruik per jaar in kWh in, bijvoorbeeld 150.")
             elif body.get("van") is not None or body.get("tot") is not None:
-                uit["watt"] = getal("watt", 20000, "Vul het vermogen in watt in, bijvoorbeeld 1000.")
-                for sleutel in ("van", "tot"):
+                if body.get("keer") is not None:
+                    uit["keer"] = getal("keer", 100, "Vul in hoe vaak het apparaat aan staat, bijvoorbeeld 2.")
+                    uit["kwh_beurt"] = getal("kwh_beurt", 50, "Vul in hoeveel kWh een beurt kost, bijvoorbeeld 0,9.")
+                    if body.get("per") not in ("dag", "week") or not isinstance(body.get("nacht", False), bool):
+                        raise Ongeldig("Kies of het aantal per dag of per week is.")
+                    uit.update(per=body["per"], nacht=body.get("nacht", False))
+                else:
+                    uit["watt"] = getal("watt", 20000, "Vul het vermogen in watt in, bijvoorbeeld 1000.")
+                tweede = "keer" in uit and (body.get("van2") is not None or body.get("tot2") is not None)
+                for sleutel in ("van", "tot", "van2", "tot2") if tweede else ("van", "tot"):
                     if not isinstance(body.get(sleutel), str) or not re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", body[sleutel]):
                         raise Ongeldig("Vul een begintijd en een eindtijd in, bijvoorbeeld 17:30 en 18:30.")
                     uit[sleutel] = body[sleutel]
                 if uit["van"] == uit["tot"]:
                     raise Ongeldig("De begintijd en de eindtijd zijn gelijk. Staat het apparaat altijd aan, kies dan 24 uur per dag.")
+                if tweede:
+                    if uit["van2"] == uit["tot2"]:
+                        raise Ongeldig("De begintijd en de eindtijd van het tweede venster zijn gelijk.")
+                    if _overlap(uit["van"], uit["tot"], uit["van2"], uit["tot2"]):
+                        raise Ongeldig("De twee tijdvensters overlappen elkaar. Kies tijden die los van elkaar staan.")
+                if uit.get("nacht"):
+                    binnen = [beurten.in_nacht(uit["van"], uit["tot"])] + ([beurten.in_nacht(uit["van2"], uit["tot2"])] if tweede else [])
+                    if True not in binnen:
+                        raise Ongeldig("Zelf herkennen werkt tussen 23:00 en 8:00. Kies tijden die daarbinnen vallen.")
+                    if None in binnen:
+                        raise Ongeldig("Zelf herkennen werkt tussen 23:00 en 8:00. Laat elk tijdvenster daar helemaal in of helemaal buiten vallen.")
                 if body.get("dagen", "alle") not in ("alle", "week", "weekend"):
                     raise Ongeldig("Kies op welke dagen het apparaat aan staat.")
-                uit["dagen"] = body.get("dagen", "alle")
+                if "keer" not in uit:
+                    uit["dagen"] = body.get("dagen", "alle")
             else:
                 uit["watt"] = getal("watt", 20000, "Vul het vermogen in watt in, bijvoorbeeld 10.")
                 uit["uren"] = getal("uren", 24, "Vul in hoeveel uur per dag het apparaat aan staat, van 0 tot 24.")
@@ -300,6 +341,32 @@ def maak_server(kern, poort, host="0.0.0.0"):
                 return kern.bewaar_verbruiker(soort, str(body.get("id") or ""), uit)
             except KeyError:
                 raise Ongeldig("Deze stekker staat niet meer in Homebridge.")
+            except ValueError as e:
+                raise Ongeldig(str(e))
+
+        def _kies_beurt(self, body):
+            keuze = body.get("apparaten")
+            if type(body.get("id")) is not int or not isinstance(keuze, list) or not all(isinstance(i, str) for i in keuze):
+                raise Ongeldig("Kies welk apparaat het was.")
+            try:
+                return kern.kies_beurt(body["id"], keuze)
+            except KeyError:
+                raise Ongeldig("Deze beurt of dit apparaat is er niet meer. Open het scherm opnieuw.")
+
+        def _bewaar_set(self, body):
+            naam, watt, leden = body.get("naam"), body.get("watt"), body.get("stekkers")
+            if not isinstance(naam, str) or not naam.strip() or len(naam) > 60:
+                raise Ongeldig("Geef de set een naam van hooguit 60 tekens.")
+            if body.get("groep") not in [""] + [g["id"] for g in kern.cfg["verbruikers"]["groepen"]]:
+                raise Ongeldig("Kies een groep.")
+            if watt is not None and (isinstance(watt, bool) or not isinstance(watt, (int, float)) or not math.isfinite(watt) or not 0 <= watt <= 20000):
+                raise Ongeldig("Vul het vermogen van de hele set in watt in, bijvoorbeeld 80, of laat het leeg.")
+            if not isinstance(leden, list) or not all(isinstance(i, str) for i in leden) or len(set(leden)) < 2:
+                raise Ongeldig("Kies minstens twee stekkers die samen schakelen.")
+            try:
+                return kern.bewaar_set(str(body.get("id") or ""), {"naam": naam.strip(), "groep": body["groep"], "watt": watt, "stekkers": sorted(set(leden))})
+            except ValueError as e:
+                raise Ongeldig(str(e))
 
         def _kies_stekkers(self, body):
             keuze = body.get("keuze")
@@ -323,7 +390,7 @@ def maak_server(kern, poort, host="0.0.0.0"):
             return kern.deel_in(groepen, indeling)
 
         def _wis_verbruiker(self, body):
-            if body.get("soort") not in ("hand", "stekker") or not isinstance(body.get("id"), str):
+            if body.get("soort") not in ("hand", "stekker", "set") or not isinstance(body.get("id"), str):
                 raise Ongeldig("Onbekend apparaat.")
             return kern.wis_verbruiker(body["soort"], body["id"])
 

@@ -101,27 +101,31 @@ def rekening(cfg, uren, van, tot):
             "totaal": round(levering + energiebelasting - terug + vast, 4)}
 
 
-def opbrengst(cfg, uren, rendement, voorraad=(0.0, 0.0)):
+def opbrengst(cfg, uren, rendement, voorraad=(0.0, 0.0), verlies=None):
     """Wat de batterij opbrengt door goedkoop te laden en duur te ontladen.
 
     uren: [(ts, geladen, ontladen, afname, teruglevering, kale prijs of None)] op volgorde.
     voorraad: (kWh in de batterij die er weer uit kan, wat die heeft gekost).
     Ontladen stroom telt tegen de gemiddelde kostprijs van de voorraad, dus het
     laadverlies zit erin. Stroom waarvan de kostprijs onbekend is telt niet mee.
+    verlies: {ts: (kWh ontladen, kWh laden)} dat bij het omzetten verloren gaat. Laden kost dat extra, en ontladen levert het minder op.
     Geeft ({dag: bedragen en kWh}, nieuwe voorraad).
     """
+    verlies = verlies or {}
     dagen, (kwh, waarde) = {}, voorraad
     for ts, op, af, afname, terug, kaal in uren:
         moment = datetime.fromtimestamp(ts)
         d = dagen.setdefault(moment.strftime("%Y-%m-%d"), dict.fromkeys(OPBRENGST, 0.0))
         d["geladen"] += op
         d["ontladen"] += af
+        weg_af, weg_op = verlies.get(ts, (0.0, 0.0))
         if kaal is not None:
             koop = totaalprijs(cfg, ts, kaal)
             # Met salderen is teruggeleverde stroom evenveel waard als gekochte, daarna alleen de beursprijs.
             verkoop = koop if moment.year < 2027 else kaal
-            van_net = min(op, afname)
-            kosten = van_net * koop + (op - van_net) * verkoop
+            erin = op + (weg_op if op > 0 else 0)
+            van_net = min(erin, afname)
+            kosten = van_net * koop + (erin - van_net) * verkoop
             d["laadkosten"] += kosten
             d["geladen_bekend"] += op
             kwh, waarde = kwh + op * rendement, waarde + kosten
@@ -129,9 +133,10 @@ def opbrengst(cfg, uren, rendement, voorraad=(0.0, 0.0)):
         deel = waarde * uit / kwh if kwh > 0 else 0.0
         kwh, waarde = kwh - uit, waarde - deel
         if kaal is not None:
-            naar_net = min(uit, terug)
+            aangekomen = uit * (1 - min(1.0, weg_af / af)) if af > 0 else 0.0
+            naar_net = min(aangekomen, terug)
             d["geteld"] += uit
-            d["bespaard"] += (uit - naar_net) * koop + naar_net * verkoop
+            d["bespaard"] += (aangekomen - naar_net) * koop + naar_net * verkoop
             d["kosten"] += deel
     return dagen, (kwh, waarde)
 

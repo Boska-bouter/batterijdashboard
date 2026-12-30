@@ -6,6 +6,8 @@ from datetime import datetime, time, timedelta
 MARGE = 10        # seconden vlak vóór het schakelen die niet meetellen
 INREGELEN = 20    # seconden na het schakelen: meters en batterij lopen dan nog achter
 MAX_METINGEN = 15
+SAMEN = 60        # stekkers van een set die binnen zoveel seconden schakelen, horen bij dezelfde keer
+KLEIN = 15        # onder zoveel watt valt een set weg tussen andere apparaten
 
 
 def mediaan(w):
@@ -48,15 +50,45 @@ class Schakelmeter:
     def _venster(self, w):
         return w[0] - MARGE - self.breedte, w[1] + INREGELEN + self.breedte
 
-    def klaar(self, nu):
-        """[(ts, id, watt of None, uitleg als het niet lukte)] voor wissels waarvan de meettijd voorbij is."""
-        af = [w for w in self.open if self._venster(w)[1] <= nu]
-        self.open = [w for w in self.open if w not in af]
-        return [(w[1], w[2]) + self._bereken(w) for w in af]
+    def klaar(self, nu, sets=None):
+        """[(ts, id, watt of None, uitleg als het niet lukte)] voor wissels waarvan de meettijd voorbij is.
 
-    def _bereken(self, w):
+        sets: {id van de set: stekkers die samen schakelen}. Schakelt een hele set, dan is dat één meting van het geheel.
+        """
+        uit, af = [], []
+        for w in self.open:
+            if w in af:
+                continue
+            naam, leden = next(((s, set(l)) for s, l in (sets or {}).items() if w[2] in l), (None, set()))
+            keer = self._zelfde_keer(w, leden) if naam else [w]
+            samen = (min(x[0] for x in keer), max(x[1] for x in keer), w[2], w[3])
+            if self._venster(samen)[1] > nu:
+                continue
+            af += keer
+            ids = {x[2] for x in keer}
+            if len(ids) == 1:
+                uit.append((samen[1], w[2]) + self._bereken(samen, keer))
+            elif ids == leden:
+                uit.append((samen[1], naam) + self._bereken(samen, keer))
+            else:
+                uit.append((samen[1], naam, None, "Niet alle stekkers van de set gingen toen om."))
+        self.open = [w for w in self.open if w not in af]
+        return uit
+
+    def _zelfde_keer(self, w, leden):
+        """Alle wissels van deze set in dezelfde richting die bij elkaar horen."""
+        keer = []
+        for x in sorted(x for x in self.wissels if x[2] in leden and x[3] == w[3]):
+            if keer and x[1] - keer[0][1] > SAMEN:
+                if w in keer:
+                    break
+                keer = []
+            keer.append(x)
+        return keer
+
+    def _bereken(self, w, keer):
         begin, eind = self._venster(w)
-        if any(x is not w and x[1] >= begin and x[0] <= eind for x in self.wissels):
+        if any(x not in keer and x[1] >= begin and x[0] <= eind for x in self.wissels):
             return None, "Er schakelde kort ervoor of erna nog een stekker."
         voor = [h for h in self.huis if begin <= h[0] <= w[0] - MARGE]
         na = [h for h in self.huis if w[1] + INREGELEN <= h[0] <= eind]
@@ -79,6 +111,25 @@ def schatting(metingen):
     return round(w, 1), len(metingen) >= 3 and spreiding(metingen) > max(10, 0.3 * w)
 
 
+def set_vermogen(eigen, metingen, leden):
+    """(watt van een hele set of None, waar het vandaan komt); leden: het vermogen per stekker, None als dat niet bekend is."""
+    gemeten, som = schatting(metingen)[0], sum(leden) if leden and None not in leden else None
+    if eigen is not None:
+        return eigen, "zelf"
+    if gemeten is not None and gemeten >= KLEIN:
+        return gemeten, "gemeten"
+    if som is not None:
+        return som, "stekkers"
+    return gemeten, "gemeten"
+
+
+def verdeel(watt, leden):
+    """Het vermogen van een set per stekker, naar verhouding van wat er per stekker bekend is en anders gelijk."""
+    bekend = [w for w in leden if w is not None]
+    gewicht = [sum(bekend) / len(bekend) if w is None else w for w in leden] if bekend and sum(bekend) > 0 else [1.0] * len(leden)
+    return [watt * g / sum(gewicht) for g in gewicht]
+
+
 # 'kleur' is een vast nummer (0 tot en met 7) en hoort bij de groep, ook als er andere groepen bijkomen of weggaan.
 GROEPEN = [{"id": id_, "naam": naam, "kleur": kleur} for kleur, (id_, naam) in enumerate((
     ("netwerk", "Netwerk"), ("verwarming", "Verwarming"), ("koelen", "Koelen"), ("verlichting", "Verlichting"),
@@ -94,7 +145,7 @@ WOORDEN = [(groep, re.compile(woorden)) for groep, woorden in (
     ("verlichting", r"lamp|licht|lantaarn|\bspots?\b|\bled\b|kerst"),
     ("opwek", r"zonnepane|solar|omvormer|batterij|accu\b|foxess|nextenergy|enphase|growatt|goodwe"),
     ("verwarming", r"kachel|\bcv\b|ketel\b(?<!waterketel)|pomp|verwarming|boiler|thermostaat|radiator"),
-    ("keuken", r"fornuis|kook|koken|inductie|oven|magnetron|vaatwasser|afwasmachine|waterkoker|waterketel|koffie|airfryer|afzuig|broodrooster|quooker|keuken"),
+    ("keuken", r"fornuis|kook|koken|inductie|oven|magnetron|vaatwasser|afwas|wasmachine|wasdroger|\bdroger\b|nespresso|senseo|waterkoker|waterketel|koffie|airfryer|afzuig|broodrooster|quooker|keuken"),
     # Een plek zonder apparaat erbij is meestal een lamp.
     ("verlichting", r"^(woonkamer|slaapkamer|badkamer|toilet|wc|gang|hal|overloop|zolder|kelder|garage|schuur|tuin|balkon)$"),
 )]

@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ["TZ"] = "Europe/Amsterdam"
 time.tzset()
 
-from energie import VERSIE, batterij, beheer, bijwerken, homebridge, homewizard, jaren, kern, opslag, p1zoeker, prijzen, server, verbruikers, zoeker, zon  # noqa: E402
+from energie import VERSIE, aandacht, batterij, beheer, beurten, bijwerken, homebridge, homewizard, jaren, kern, omzet, opslag, p1zoeker, prijzen, server, verbruikers, zelf, zoeker, zon  # noqa: E402
 
 
 
@@ -752,6 +752,156 @@ class OpslagTest(unittest.TestCase):
             self.assertTrue(all(t.weekday() == 0 and t.hour == 0 for t in r[1:-1]))
 
 
+def huisnacht(dag, *stukken, basis=100):
+    """Een verzonnen nacht: een koelkast op de achtergrond en [(minuut na 23:00, [watt per minuut])] erbovenop."""
+    van, tot = beurten.nacht(dag)
+    watt = {van + 60 * m: basis + (60 if m % 48 < 17 else 0) + m % 3 for m in range((tot - van) // 60)}
+    for begin, reeks in stukken:
+        for m, w in enumerate(reeks):
+            watt[van + 60 * (begin + m)] += w
+    return watt
+
+
+WAS = [2000] * 15 + [120, 180, 90] * 25 + [350] * 8
+VAAT = [70] * 10 + [1900] * 11 + [70] * 80 + [1900] * 10
+KETEL = [2300] * 7
+
+
+def batterijminuten(begin, blokken, pct=0.05, huis=200, kant=None):
+    """[(minuten, watt)] achter elkaar; in huis komt 'pct' minder aan en bij laden gaat er 'pct' meer uit."""
+    uit, ts = [], begin
+    for minuten, w in blokken:
+        for _ in range(minuten):
+            echt = w + abs(w) * pct
+            uit.append((ts, huis + echt + (ts // 60) % 3, w, None, None if kant is None else kant(w, echt)))
+            ts += 60
+    return uit
+
+
+BLOKKEN = [(30, 0), (20, -450), (30, 0), (20, 700), (30, 0), (25, -250), (30, 0), (30, 1000)] * 6
+
+
+class OmzetTest(unittest.TestCase):
+    def test_sprongen_geven_het_verlies(self):
+        uit = omzet.bepaal(batterijminuten(0, BLOKKEN))
+        for r in uit.values():
+            self.assertEqual((r["bron"], r["pct"]), ("sprongen", 5.0))
+            self.assertGreaterEqual(r["keren"], 20)
+        self.assertAlmostEqual(omzet.verlies(uit["laden"]["model"], 450), 22.5, delta=0.5)
+        self.assertEqual(omzet.verlies(uit["laden"]["model"], 10), 0)
+
+    def test_eerst_genoeg_metingen_die_op_elkaar_lijken(self):
+        r = omzet.bepaal(batterijminuten(0, BLOKKEN[:16]))["ontladen"]
+        self.assertEqual((r["keren"] < 20, r["model"], r["pct"]), (True, None, None))
+        # Bij elke overgang gaat er ook iets anders aan of uit: dan zegt het gemiddelde nog niets.
+        rijen, i = batterijminuten(0, BLOKKEN), 0
+        for n, rij in enumerate(rijen):
+            i += n > 0 and (rij[2] != 0) != (rijen[n - 1][2] != 0)
+            rijen[n] = (rij[0], rij[1] + (0, 70, -40, 95, 20, -80, 50)[i % 7]) + rij[2:]
+        self.assertIsNone(omzet.bepaal(rijen)["ontladen"]["model"])
+
+    def test_huiskant_alleen_als_die_klopt_met_de_meter(self):
+        goed = omzet.bepaal(batterijminuten(0, BLOKKEN, kant=lambda w, echt: echt))
+        fout = omzet.bepaal(batterijminuten(0, BLOKKEN, kant=lambda w, echt: w))
+        self.assertEqual([goed[r]["bron"] for r in omzet.RICHTINGEN], ["huiskant"] * 2)
+        self.assertEqual([fout[r]["bron"] for r in omzet.RICHTINGEN], ["sprongen"] * 2)
+        self.assertEqual(goed["ontladen"]["pct"], fout["ontladen"]["pct"])
+
+    def test_gat_in_de_metingen_is_geen_sprong(self):
+        rijen = [r for r in batterijminuten(0, [(30, 0), (30, -450)]) if not 25 <= r[0] / 60 < 35]
+        self.assertEqual(omzet.sprongen(rijen)["ontladen"], [])
+
+    def test_kant_van_de_tellers(self):
+        t = omzet.tellers_van_cellen
+        self.assertEqual([t([(k, 10, 0.5)], None, "ontladen") for k in (10.1, 9.6)], [True, False])
+        self.assertEqual([t([(k, 10, 0.5)], None, "laden") for k in (10.1, 10.6)], [True, False])
+        self.assertIsNone(t([(1.5, 1.5, 0.08)], None, "laden"))
+
+    def test_opbrengst_met_verlies(self):
+        cfg = dict(kern.STANDAARD["prijs"], btw_pct=0, inkoop=0, belasting={"2026": 0})
+        u = int(datetime(2026, 12, 1).timestamp())
+        uren = [(u, 1, 0, 2, 0, 0.1), (u + 3600, 0, 0.8, 0, 0, 0.3)]
+        zonder = prijzen.opbrengst(cfg, uren, 0.8)[0]["2026-12-01"]
+        met = prijzen.opbrengst(cfg, uren, 0.8, verlies={u: (0, 0.05), u + 3600: (0.04, 0)})[0]["2026-12-01"]
+        self.assertAlmostEqual(zonder["bespaard"] - zonder["kosten"], 0.24 - 0.1)
+        self.assertAlmostEqual(met["bespaard"], 0.76 * 0.3)
+        self.assertAlmostEqual(met["kosten"], 1.05 * 0.1)
+        self.assertEqual(met["ontladen"], 0.8)
+
+    def test_register_aan_de_huiskant(self):
+        srv = nep_batterij()
+        poort = srv.server_address[1]
+        try:
+            self.assertIsNone(batterij.proef_huiskant("127.0.0.1", poort, -550))
+            self.assertNotIn("huiskant_ruw", batterij.lees("127.0.0.1", poort))
+            srv.regs.update({39248: 0, 39249: 0, 39134: 0, 39135: 527})  # fase R blijft leeg
+            self.assertEqual(batterij.proef_huiskant("127.0.0.1", poort, -550), 39134)
+            uit = batterij.lees("127.0.0.1", poort, 39134)
+            self.assertEqual((uit["huiskant_ruw"], uit["vermogen_ruw"]), (527, -550))
+            del srv.regs[39134]
+            uit = batterij.lees("127.0.0.1", poort, 39134)
+            self.assertEqual((uit["huiskant_ruw"], uit["vermogen_ruw"]), (False, -550))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
+class BeurtenTest(unittest.TestCase):
+    DAG = date(2026, 12, 20)
+
+    def zoek(self, *stukken, negeer=()):
+        van, tot = beurten.nacht(self.DAG)
+        return beurten.zoek(huisnacht(self.DAG, *stukken), van, tot, negeer)
+
+    def soorten(self, *stukken, **kw):
+        return [b["apparaten"] for b in beurten.deel_toe(self.zoek(*stukken, **kw), {"v": "Vaatwasser", "w": "Wasmachine"})]
+
+    def test_was_en_vaatwasser(self):
+        for reeks, id_ in ((WAS, "w"), (VAAT, "v")):
+            self.assertEqual(self.soorten((90, reeks)), [[id_]])
+            b, = self.zoek((90, reeks))
+            self.assertAlmostEqual(b["kwh"], sum(reeks) / 60000, delta=0.06)
+            self.assertAlmostEqual(sum(b["uren"].values()), b["kwh"], 2)
+
+    def test_na_elkaar_zijn_twee_beurten(self):
+        self.assertEqual(self.soorten((20, WAS), (240, VAAT)), [["w"], ["v"]])
+
+    def test_door_elkaar_is_allebei(self):
+        b, = self.zoek((60, WAS), (100, VAAT))
+        self.assertAlmostEqual(b["kwh"], sum(WAS + VAAT) / 60000, delta=0.1)
+
+    def test_fornuis_en_lampen_in_de_ochtend_zijn_geen_beurt(self):
+        self.assertEqual(self.zoek(), [])
+        self.assertEqual(self.zoek((20, [2000] * 4)), [])  # waterkoker
+        self.assertEqual(self.zoek((455, KETEL), (450, [110] * 90)), [])  # waterkoker, terwijl de lampen aan blijven
+        self.assertEqual(self.zoek((455, KETEL), (490, KETEL), (450, [110] * 90)), [])
+        self.assertEqual(self.soorten((90, WAS), (455, KETEL), (450, [110] * 90)), [["w"]])
+
+    def test_laat_in_de_ochtend_vraagt_de_app_het(self):
+        self.assertEqual(self.soorten((400, WAS)), [None])
+        van = beurten.nacht(self.DAG)[0]
+        self.assertEqual(self.soorten((400, WAS), negeer=[(van + 390 * 60, van + 480 * 60)]), [])
+
+    def test_te_weinig_gemeten(self):
+        van, tot = beurten.nacht(self.DAG)
+        self.assertEqual(beurten.zoek({t: w for t, w in huisnacht(self.DAG).items() if t % 1200}, van, tot), [])
+        self.assertIsNone(beurten.zoek(dict(list(huisnacht(self.DAG).items())[:400]), van, tot))
+
+    def test_leert_van_een_keuze(self):
+        een = [dict(self.zoek((90, WAS))[0], van=n, gekozen=None) for n in range(3)]
+        een[0]["gekozen"] = ["v"]
+        namen = {"v": "Vaatwasser", "w": "Wasmachine"}
+        self.assertEqual([b["apparaten"] for b in beurten.deel_toe(een, namen)], [["v"]] * 3)
+        # Eén keuze voor een wasbeurt maakt van de vaatwasser geen wasmachine.
+        twee = [dict(self.zoek((90, r))[0], van=n, gekozen=g) for n, (r, g) in enumerate(((WAS, ["w"]), (VAAT, None)))]
+        self.assertEqual(beurten.deel_toe(twee, namen)[1]["apparaten"], ["v"])
+        een[0]["gekozen"] = []
+        self.assertEqual([b["apparaten"] for b in beurten.deel_toe(een, namen)], [[], ["w"], ["w"]])
+
+    def test_onbekende_naam_vraagt_de_app(self):
+        self.assertEqual(beurten.deel_toe(self.zoek((90, WAS)), {"x": "Bosch"})[0]["apparaten"], None)
+
+
 class AppTest(unittest.TestCase):
     def setUp(self):
         self.map = tempfile.mkdtemp()
@@ -947,6 +1097,18 @@ class AppTest(unittest.TestCase):
         self.assertEqual(self.vraag("/api/instellingen")[1]["opgehaald"], [])
         urllib.request.urlopen(self.url + "/", timeout=5).read()
         self.assertAlmostEqual(self.vraag("/api/instellingen")[1]["opgehaald"][0], time.time(), delta=5)
+
+    def test_slijtage_en_aandacht_invoer(self):
+        for fout in ({"prijs": 2000, "cycli": None}, {"prijs": "2000", "cycli": 5000}, {"prijs": 0, "cycli": 5000}, {"prijs": True, "cycli": 5000}):
+            self.assertEqual(self.vraag("/api/slijtage", fout)[0], 400)
+        self.assertEqual(self.vraag("/api/slijtage", {"prijs": 2500, "cycli": 5000})[1]["prijs"], 2500)
+        self.assertEqual(self.vraag("/api/slijtage", {"prijs": None, "cycli": None})[1]["per_kwh"], None)
+        self.assertEqual(self.vraag("/api/aandacht", {"id": 3})[0], 400)
+        self.assertEqual(self.vraag("/api/aandacht", {"id": "bestaat niet"})[0], 200)
+        self.assertEqual(self.vraag("/api/live")[1]["aandacht"], [])  # nooit bij verzonnen cijfers
+        self.kern.wijzig({"simulatie": False})
+        self.assertEqual(self.vraag("/api/vergelijk?soort=eeuw")[0], 400)
+        self.assertFalse(self.vraag("/api/vergelijk?soort=dag&met=gisteren")[1]["kan"])
 
     def test_rekeningen(self):
         nep = self.kern
@@ -1169,6 +1331,201 @@ class AppTest(unittest.TestCase):
             k._verwerk_stekkers([{"id": "tv", "naam": "Tv", "aan": True}], nu[0] + 5000)
             self.assertEqual((k.stekkertijd, k.schakelmeter.open), ({}, []))
 
+    def test_beurten(self):
+        self.kern.wijzig({"simulatie": False})
+        k = self.kern
+        vandaag = datetime.now().date()
+        dagen = [vandaag - timedelta(days=n) for n in (3, 2, 1)]
+        rijen = []
+        for dag, stuk in zip(dagen, ((90, WAS), (90, VAAT), None)):
+            watt = huisnacht(dag, *([stuk] if stuk else []))
+            rijen += [(ts, w, None, None, None) for i, (ts, w) in enumerate(watt.items()) if stuk or i < 300]
+        k.opslag.bewaar(rijen, [])
+
+        def bewaar(naam="Wasmachine", **anders):
+            return self.vraag("/api/verbruiker/bewaar", dict({"soort": "hand", "id": "", "naam": naam, "keer": 7, "per": "week", "kwh_beurt": 0.7,
+                                                              "van": "23:00", "tot": "07:00", "nacht": True}, **anders))
+        for fout in ({"keer": "2"}, {"per": "maand"}, {"kwh_beurt": -1}, {"van": "22:00"}, {"tot": "08:01"}, {"van": "09:00", "tot": "11:00"}, {"nacht": 1}):
+            self.assertEqual(bewaar(**fout)[0], 400, fout)
+        w, v = bewaar()[1]["id"], bewaar("Vaatwasser", kwh_beurt=0.9)[1]["id"]
+        self.assertIn("hooguit twee", bewaar("Droger")[1]["fout"])
+        self.assertEqual({d: k.opslag.nachten().get(str(d)) for d in dagen}, dict(zip(dagen, (True, True, False))))
+
+        def tel():
+            van = beurten.nacht(dagen[0])[0]
+            with k.slot:
+                return {a["id"]: (a["herkend"], a["geschat"], a["kwh"]) for a in k._apparaten([van, beurten.nacht(dagen[2])[1]], {}, None)}
+        t = tel()
+        # Twee gemeten nachten met samen één beurt per apparaat; alleen de nacht zonder metingen telt met het ingevulde aantal.
+        self.assertEqual((t[w][:2], t[v][:2]), ((1, True), (1, True)))
+        self.assertAlmostEqual(t[w][2], sum(WAS) / 60000 + 0.7, delta=0.08)
+        self.assertAlmostEqual(t[v][2], sum(VAAT) / 60000 + 0.9, delta=0.08)
+        b = self.vraag("/api/verbruikers?soort=week")[1]["beurten"]
+        self.assertEqual([x["apparaten"] for x in b], [[v], [w]])
+        # Een keuze blijft staan, ook als de nachten opnieuw worden bekeken.
+        self.assertEqual(self.vraag("/api/verbruiker/beurt", {"id": b[0]["id"], "apparaten": [w, v]})[0], 200)
+        self.assertEqual(self.vraag("/api/verbruiker/beurt", {"id": b[0]["id"], "apparaten": ["x"]})[0], 400)
+        self.assertEqual(self.vraag("/api/verbruiker/beurt", {"id": 5, "apparaten": [w]})[0], 400)
+        bewaar(id=w, naam="Wasmachine boven")
+        t2 = tel()
+        self.assertEqual((t2[w][0], t2[v][0]), (2, 1))
+        self.assertAlmostEqual(t2[w][2] + t2[v][2], t[w][2] + t[v][2], 2)
+        self.vraag("/api/verbruiker/beurt", {"id": b[0]["id"], "apparaten": []})
+        self.assertEqual(tel()[v][0], 0)
+        # Zonder herkennen telt het ingevulde aantal: drie nachten.
+        bewaar(id=w, nacht=False)
+        self.assertEqual(tel()[w], (0, True, 2.1))
+
+    def test_omzetverlies(self):
+        self.kern.wijzig({"simulatie": False})
+        k, ronde = self.kern, threading.Event()
+        begin = int(datetime.combine(datetime.now().date() - timedelta(days=3), datetime.min.time()).timestamp())
+        rijen = batterijminuten(begin, BLOKKEN * 2)
+        standen, op, af = [], 100.0, 90.0
+        for ts, _, w, _, _ in rijen:
+            if ts % 900 == 0:
+                standen.append((ts, None, None, None, op, af))
+            op, af = op + max(0, w) / 60000, af + max(0, -w) / 60000
+        with k.slot:
+            k.opslag.bewaar([r[:3] + (50, None) for r in rijen], standen)
+            k.cfg["batterij"]["ip"] = "127.0.0.1"
+            k._herhaal = lambda ronde, interval, doe: doe()
+            k._volg_omzet(ronde)
+            eind = rijen[-1][0] + 60
+            regel = next(a for a in k._apparaten([begin, begin + 86400, eind], {}, 0.25) if a["soort"] == "verlies")
+            k.accu.gelukt({"vermogen_w": -400}, time.time())
+            nu = next(a for a in k._apparaten([begin, eind], {}, 0.25) if a["soort"] == "verlies")
+            beeld = k._omzetbeeld()
+        k.cfg["batterij"]["ip"] = ""
+        self.assertAlmostEqual(regel["kwh"], sum(abs(r[2]) for r in rijen) * 0.05 / 60000, 2)
+        self.assertAlmostEqual(sum(regel["delen"]), regel["kwh"], 2)
+        self.assertEqual((regel["groep"], nu["nu_w"], nu["cellen_w"], nu["huis_w"]), ("opwek", 20, -400, -380))
+        self.assertEqual((beeld["ontladen"]["pct"], beeld["laden"]["pct"], beeld["nodig"]), (5.0, 5.0, 20))
+
+    def test_omzetverlies_nog_niet_bekend(self):
+        self.kern.wijzig({"simulatie": False})
+        with self.kern.slot:
+            self.kern.omzet = omzet.bepaal([])
+            self.assertEqual(self.kern._apparaten([1, 2], {}, None), [])
+            self.assertEqual(self.kern._omzetverlies(), {})
+            self.assertEqual(self.kern._omzetbeeld()["laden"]["keren"], 0)
+
+    def test_twee_tijdvensters(self):
+        self.kern.wijzig({"simulatie": False})
+        k = self.kern
+
+        def bewaar(**anders):
+            return self.vraag("/api/verbruiker/bewaar", dict({"soort": "hand", "id": "", "naam": "Wasmachine", "keer": 7, "per": "week", "kwh_beurt": 1,
+                                                              "van": "03:00", "tot": "07:00", "van2": "12:00", "tot2": "16:00", "nacht": False}, **anders))
+        for fout in ({"van2": "06:00"}, {"van2": "12:00", "tot2": "12:00"}, {"tot2": None}, {"van2": "01:00", "tot2": "04:00"},
+                     {"nacht": True, "van2": "07:30"}, {"nacht": True, "van": "09:00", "tot": "11:00"}):
+            self.assertEqual(bewaar(**fout)[0], 400, fout)
+        id_ = bewaar()[1]["id"]
+        begin = int(datetime(2026, 12, 1).timestamp())
+        dag = [begin, begin + 9 * 3600, begin + 86400]
+        with k.slot:
+            self.assertEqual(k._apparaten(dag, {}, None)[0]["delen"], [0.5, 0.5])
+        bewaar(id=id_, nacht=True)
+        with k.slot:
+            self.assertEqual([round(d, 3) for d in k._apparaten(dag, {}, None)[0]["delen"]], [0.5, 0.5])  # nog geen nacht gemeten
+            nacht_ = date(2026, 12, 1)
+            for n in range(7):  # zeven gemeten nachten met samen drie beurten: van de zeven per week blijven er vier over voor overdag
+                d = nacht_ - timedelta(days=n)
+                van = beurten.nacht(d)[0] + 5 * 3600
+                b = {"van": van, "tot": van + 7200, "kwh": 0.8, "blokken": [[0, 15, 2000]], "laat": False, "uren": {van: 0.8}}
+                k.opslag.bewaar_nacht(str(d), [b] if n in (0, 2, 4) else [])
+            self.assertEqual([round(d, 3) for d in k._apparaten(dag, {}, None)[0]["delen"]], [0.8, round(4 / 7, 3)])
+
+    def test_beurten_per_dag(self):
+        self.kern.wijzig({"simulatie": False})
+        id_ = self.vraag("/api/verbruiker/bewaar", {"soort": "hand", "id": "", "naam": "Koffiezetter", "keer": 14, "per": "week", "kwh_beurt": 0.05,
+                                                    "van": "08:00", "tot": "18:00", "nacht": False})[1]["id"]
+        begin = int(datetime(2026, 12, 1).timestamp())
+        with self.kern.slot:
+            a = next(a for a in self.kern._apparaten([begin, begin + 7 * 86400], {}, 0.25) if a["id"] == id_)
+            half = self.kern._apparaten([begin, begin + 46800], {}, 0.25)[0]
+        self.assertEqual((a["kwh"], a["kosten"], a["nu_w"], a["groep"]), (0.7, 0.175, None, "keuken"))
+        self.assertAlmostEqual(half["kwh"], 0.7 / 7 / 2, 3)
+
+    def test_set_meten(self):
+        """Hele keten: drie lampen die na elkaar binnenkomen, geven één meting van de set."""
+        self.kern.wijzig({"simulatie": False})
+        k, t0 = self.kern, int(time.time()) // 3600 * 3600 - 7200
+        k.cfg["batterij"]["ip"] = "127.0.0.1"
+        k.cfg["homebridge"].update(ip="127.0.0.1", vanaf=1)
+        k.cfg["verbruikers"]["sets"]["x"] = {"naam": "Lampen", "groep": "verlichting", "watt": None, "stekkers": ["a", "b", "c"]}
+        nu = [t0]
+        kern.time = type("Klok", (), {"time": staticmethod(lambda: nu[0]), "sleep": time.sleep})
+        self.addCleanup(setattr, kern, "time", time)
+        with k.slot:
+            k.p1.ts = k.accu.ts = 0
+            for stap in range(0, 1200, 5):
+                nu[0] = t0 + stap
+                aan = {i: 300 + d <= stap < 900 + d for i, d in (("a", 0), ("b", 10), ("c", 25))}
+                if stap % 15 == 0:
+                    k._verwerk(p1={"net_w": 200 + 30 * sum(aan.values()), "afname_kwh": None, "levering_kwh": None, "gas_m3": None},
+                               accu={"vermogen_w": 0, "soc": 50, "geladen_kwh": 1, "ontladen_kwh": 1})
+                if stap % 10 == 0:
+                    k._verwerk_stekkers([{"id": i, "naam": i, "aan": a} for i, a in aan.items()], nu[0])
+            self.assertEqual(k.opslag.metingen(9), {"set:x": [90, 90]})
+            s = next(a for a in k.verbruikers("jaar")["apparaten"] if a["soort"] == "set")
+        self.assertEqual((s["watt"], s["keren"], s["nu_w"]), (90, 2, 0))
+        self.assertAlmostEqual(s["kwh"], 90 * 600 / 3600000, 3)
+
+    def test_set(self):
+        """Een set telt één keer, ook als maar een deel aan staat."""
+        self.kern.wijzig({"simulatie": False})
+        k, u = self.kern, int(time.time()) // 3600 * 3600 - 3600
+        k.cfg["homebridge"]["vanaf"] = 1
+        with k.slot:
+            k.homebridge = None
+            k.cfg["homebridge"]["ip"] = ""
+            lijst = [{"id": i, "naam": n, "aan": i != "c"} for i, n in (("a", "Kast"), ("b", "Hal"), ("c", "Gang"), ("d", "Tv"))]
+            k.stekkers.gelukt(lijst, time.time())
+            k.opslag.bewaar_aan({(u, "a"): 3600, (u, "b"): 3600})
+
+        def bewaar(**extra):
+            return self.vraag("/api/verbruiker/set", dict({"naam": "Lampen", "groep": "verlichting", "watt": None, "stekkers": ["a", "b", "c"]}, **extra))
+
+        def regels():
+            with k.slot:
+                k.cfg["homebridge"]["ip"], k.stekkers.ts = "127.0.0.1", time.time()
+                try:
+                    return {a["id"]: a for a in k._apparaten([u, u + 3600], {}, 0.25)}, k._per_groep(u, u + 3600)[1]
+                finally:
+                    k.cfg["homebridge"]["ip"] = ""
+        for fout in ({"stekkers": ["a"]}, {"stekkers": ["a", "a"]}, {"stekkers": ["a", "zz"]}, {"naam": " "}, {"groep": "weg"}, {"watt": -1}):
+            self.assertEqual(bewaar(**fout)[0], 400, fout)
+        id_ = bewaar()[1]["id"]
+        self.assertEqual(bewaar(naam="Dubbel", stekkers=["c", "d"])[0], 400)  # c zit al in een set
+        self.assertEqual(regels()[0]["set:" + id_]["watt"], None)
+        for ts, w in ((1, 90), (2, 90)):
+            k.opslag.bewaar_meting(ts, "set:" + id_, w)
+        r, per = regels()
+        s = r["set:" + id_]
+        self.assertEqual((s["watt"], s["bron"], s["nu_w"], s["kwh"], s["aantal_aan"], s["kosten"]), (90, "gemeten", 60, 0.06, 2, 0.015))
+        self.assertEqual((r["a"]["set"], r["d"]["set"], r["a"]["groep"]), (id_, None, "verlichting"))
+        self.assertAlmostEqual(per["verlichting"], 0.06)  # de losse stekkers tellen niet nog een keer mee
+        k.bewaar_verbruiker("stekker", "a", {"naam": "Kast", "watt": 40})
+        for i in "bc":
+            k.bewaar_verbruiker("stekker", i, {"naam": i, "watt": 10})
+        r, per = regels()
+        self.assertEqual(r["set:" + id_]["nu_w"], 75)  # 90 W verdeeld als 60, 15 en 15
+        self.assertAlmostEqual(per["verlichting"], 0.075)
+        self.assertEqual(bewaar(id=id_, watt=30)[1]["id"], id_)
+        self.assertEqual(regels()[0]["set:" + id_]["keren"], 2)  # dezelfde stekkers: de metingen blijven
+        bewaar(id=id_, stekkers=["a", "b"])
+        self.assertEqual(regels()[0]["set:" + id_]["keren"], 0)
+        self.vraag("/api/verbruiker/indelen", {"groepen": [{"id": "keuken", "naam": "Keuken"}], "indeling": {"set:" + id_: "keuken"}})
+        self.assertEqual(regels()[0]["set:" + id_]["groep"], "keuken")
+        self.assertIn(id_, kern.laad_config(k.config_pad)["verbruikers"]["sets"])
+        self.vraag("/api/verbruiker/kies", {"keuze": {"a": False}})  # met één stekker over is het geen set meer
+        self.assertEqual(k.cfg["verbruikers"]["sets"], {})
+        self.vraag("/api/verbruiker/kies", {"keuze": {"a": True}})
+        id_ = bewaar(groep="")[1]["id"]
+        self.assertEqual(self.vraag("/api/verbruiker/wis", {"soort": "set", "id": id_})[0], 200)
+        self.assertNotIn("set:" + id_, regels()[0])
+
     def test_scenes_tellen_niet_mee(self):
         nep, _ = self.koppel_nep_homebridge()
         nep.lijst = [(1, "Outlet", "Tv", "Tv", True), (2, "Switch", "Alles uit", "Alles uit", False, "scene"), (3, "Switch", "Scene lamp", "Scene lamp", False),
@@ -1290,6 +1647,249 @@ class SchakelmeterTest(unittest.TestCase):
         self.assertEqual(verbruikers.schatting([60, 62, 1500]), (62, False))  # één uitschieter telt niet
         self.assertEqual(verbruikers.schatting([-4]), (0, False))
         self.assertTrue(verbruikers.schatting([20, 100, 200])[1])
+
+
+class SetTest(unittest.TestCase):
+    SETS = {"set:x": ["a", "b", "c"]}
+
+    def meter(self, wissels, sprongen):
+        """wissels: [(ts, stekker, aan)]; sprongen: {ts: watt erbij}"""
+        m = verbruikers.Schakelmeter(15)
+        for ts in range(0, 900, 15):
+            m.meet(ts, 200 + sum(w for t, w in sprongen.items() if t <= ts), True)
+        for ts, id_, aan in wissels:
+            m.wissel(ts - 10, ts, id_, aan)
+        return m
+
+    def test_hele_set_is_een_meting(self):
+        m = self.meter([(300, "a", True), (320, "b", True), (350, "c", True)], {295: 30, 315: 30, 345: 24})
+        self.assertEqual(m.klaar(400, self.SETS), [])  # de laatste stekker is net om: nog wachten
+        self.assertEqual(len(m.open), 3)
+        self.assertEqual(m.klaar(600, self.SETS), [(350, "set:x", 84, None)])
+        self.assertEqual((m.open, m.klaar(900, self.SETS)), ([], []))
+
+    def test_uitgaan(self):
+        m = self.meter([(300, "a", False), (300, "b", False), (300, "c", False)], {295: -84})
+        self.assertEqual(m.klaar(600, self.SETS), [(300, "set:x", 84, None)])
+
+    def test_niet_de_hele_set(self):
+        m = self.meter([(300, "a", True), (300, "b", True)], {295: 60})
+        ((_, id_, watt, uitleg),) = m.klaar(600, self.SETS)
+        self.assertEqual((id_, watt), ("set:x", None))
+        self.assertIn("Niet alle stekkers", uitleg)
+        # Eén stekker alleen blijft een gewone meting van die stekker.
+        m = self.meter([(300, "a", True)], {295: 30})
+        self.assertEqual(m.klaar(600, self.SETS), [(300, "a", 30, None)])
+
+    def test_iets_anders_erdoorheen(self):
+        for anders in ((330, "tv", True), (330, "b", False)):
+            m = self.meter([(300, "a", True), (300, "b", True), (300, "c", True), anders], {295: 84, 325: 60})
+            self.assertTrue(all(w is None for _, i, w, _ in m.klaar(900, self.SETS) if i == "set:x"))
+        # Buiten een set verstoren stekkers elkaar zoals voorheen.
+        m = self.meter([(300, "a", True), (300, "b", True)], {295: 60})
+        self.assertEqual([w for _, _, w, _ in m.klaar(600)], [None, None])
+
+    def test_vermogen_en_verdeling(self):
+        v = verbruikers.set_vermogen
+        self.assertEqual(v(70, [84], [30, 30]), (70, "zelf"))
+        self.assertEqual(v(None, [84, 80, 88], [30, 30]), (84, "gemeten"))
+        self.assertEqual(v(None, [8], [3, 3, 3]), (9, "stekkers"))
+        self.assertEqual(v(None, [], [3, None]), (None, "gemeten"))
+        self.assertEqual(verbruikers.verdeel(84, [None, None]), [42, 42])
+        self.assertEqual(verbruikers.verdeel(90, [10, 20, None]), [20, 40, 30])
+        self.assertEqual(verbruikers.verdeel(90, [0, 0]), [45, 45])
+
+
+class ZelfTest(unittest.TestCase):
+    def test_eigen_stroom(self):
+        """Zon telt direct en via de batterij; netstroom uit de batterij niet."""
+        u = 1798416000
+        uren, voorraad = zelf.eigen([
+            (u, 0, 1, 3, 1, 0),            # 3 zon: 1 naar het net, 1 in de batterij, 1 in huis
+            (u + 3600, 1.5, 0, 0, 1, 0),   # 1 van het net in de batterij, 0,5 in huis
+            (u + 7200, 0, 0, 0, 0, 0.8),   # uit de batterij: half zon, half net
+            (u + 10800, 0, 0.2, 0, 0, 0.4),  # de helft gaat naar het net
+            (u + 14400, 0, 0, 0, 0, 2)], 0.8)  # meer dan de voorraad: de rest is onbekend en telt niet mee
+        self.assertEqual([[round(x, 3) for x in uren[u + n * 3600]] for n in range(5)], [[1, 1], [0.5, 0], [0.8, 0.4], [0.2, 0.1], [2, 0.2]])
+        self.assertAlmostEqual(voorraad[0], 0)
+
+    def test_eerder(self):
+        def f(soort, met, *nu):
+            return [datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M") for t in kern._eerder(soort, met, datetime(*nu))]
+        self.assertEqual(f("dag", "gisteren", 2027, 1, 1, 14, 35), ["2027-01-01 00:00", "2026-12-31 00:00", "2026-12-31 14:35"])
+        self.assertEqual(f("dag", "week", 2027, 1, 1, 14, 35)[2], "2026-12-25 14:35")
+        self.assertEqual(f("week", "", 2026, 12, 31, 9, 0), ["2026-12-28 00:00", "2026-12-21 00:00", "2026-12-24 09:00"])
+        self.assertEqual(f("maand", "", 2027, 1, 5, 9, 0), ["2027-01-01 00:00", "2026-12-01 00:00", "2026-12-05 09:00"])
+        self.assertEqual(f("maand", "", 2027, 3, 31, 9, 0), ["2027-03-01 00:00", "2027-02-01 00:00", "2027-03-01 00:00"])
+        self.assertEqual(f("jaar", "", 2028, 2, 29, 9, 0), ["2028-01-01 00:00", "2027-01-01 00:00", "2027-03-01 00:00"])
+        with self.assertRaises(ValueError):
+            kern._eerder("kwartaal", "", datetime(2027, 1, 1))
+
+
+class AandachtTest(unittest.TestCase):
+    NU = datetime(2027, 1, 20, 12, 0).timestamp()
+
+    def setUp(self):
+        self.map = tempfile.mkdtemp()
+        self.k = k = kern.Kern(self.map)
+        k.cfg["simulatie"] = False
+        k.start()
+        k.pauzeer()  # alleen de cijfers uit deze test
+        self.nu = self.NU
+        kern.time = type("Klok", (), {"time": staticmethod(lambda: self.nu), "sleep": time.sleep})
+        k.begonnen = self.NU - 86400
+
+    def tearDown(self):
+        kern.time = time
+        self.k.opslag.sluit()
+        shutil.rmtree(self.map)
+
+    def vul(self, dagen, extra=lambda d: 0, zon=lambda d: 0.1):
+        """Per kwartier standen: 100 W, plus 'extra' watt van 0 tot 6 uur; 'zon' kWh per uur van 9 tot 16 uur."""
+        rijen, af, op = [], 100.0, 1000.0
+        ts = int((datetime(2027, 1, 20) - timedelta(days=dagen)).timestamp())
+        while ts <= self.NU:
+            rijen.append((ts, af, 0.0, None, None, None, op))
+            d = datetime.fromtimestamp(ts)
+            af += (100 + (extra(d.date()) if d.hour < 6 else 0)) / 4000.0
+            op += zon(d.date()) / 4 if 9 <= d.hour < 16 else 0
+            ts += 900
+        self.k.opslag.bewaar([], rijen)
+
+    def ids(self):
+        return [p["id"] for p in self.k.live()["aandacht"]]
+
+    def test_nacht(self):
+        k = self.k
+        k.cfg["homebridge"].update(ip="127.0.0.1", vanaf=1)
+        k.stekkers.gelukt([{"id": "tv", "naam": "Tv", "aan": True}], self.NU)
+        k.cfg["verbruikers"]["stekkers"]["tv"] = {"watt": 60}
+        laatst = datetime(2027, 1, 20).date()
+        self.vul(20, lambda d: 60 if d == laatst else 0)
+        begin = int(datetime(2027, 1, 20).timestamp())
+        k.opslag.bewaar_aan({(begin + u * 3600, "tv"): 3600 for u in range(6)})
+        (punt,) = k.live()["aandacht"]
+        self.assertIn("gemiddeld 160 W. Normaal is dat ongeveer 100 W", punt["tekst"][0])
+        self.assertEqual((punt["groepnaam"], punt["erbij"]), ("Muziek en tv", "Tv stond de hele nacht aan."))
+        k.druk_weg(punt["id"], True)
+        self.assertEqual(self.ids(), [])
+        k.cfg["aandacht"]["stil"] = {}  # ook zonder het wegdrukken blijft 160 W nu normaal
+        self.assertEqual(self.ids(), [])
+        self.assertEqual(kern.laad_config(k.config_pad)["aandacht"]["nacht"]["watt"], 160)
+
+    def test_nacht_met_de_was_is_niet_vreemd(self):
+        k, laatst = self.k, datetime(2027, 1, 20).date()
+        self.vul(20, lambda d: 100 if d == laatst else 0)  # 0,1 kWh per uur meer
+        self.assertEqual(self.ids(), ["nacht 2027-01-20"])
+        k.cfg["verbruikers"]["hand"]["w"] = {"naam": "Wasmachine", "keer": 3, "per": "week", "kwh_beurt": .7, "van": "23:00", "tot": "07:00", "nacht": True}
+        van, u = beurten.nacht(laatst)[0], int(datetime(2027, 1, 20).timestamp())
+        beurt = {"van": van + 7200, "tot": van + 14400, "kwh": .6, "blokken": [[0, 15, 2000]], "laat": False, "uren": {u + n * 3600: .1 for n in range(6)}}
+        for beurten_, verwacht in ((None, ["nacht 2027-01-20"]), ([beurt], [])):
+            k.wacht_cache = (None, None)
+            k.opslag.bewaar_nacht(str(laatst), beurten_)
+            self.assertEqual(self.ids(), verwacht)
+
+    def test_nacht_heeft_eerst_genoeg_nachten_nodig(self):
+        laatst = datetime(2027, 1, 20).date()
+        self.vul(12, lambda d: 60 if d == laatst else 0)
+        self.assertEqual(self.ids(), [])
+        self.assertEqual(self.k._bewaking()["nacht_vanaf"], "2027-01-22")  # 13 nachten gemeten, 15 nodig
+
+    def test_nacht_zonder_metingen_telt_niet(self):
+        self.vul(20)
+        with self.k.opslag.db as db:
+            db.execute("DELETE FROM stand WHERE ts>=? AND ts<?", (datetime(2027, 1, 20, 1).timestamp(), datetime(2027, 1, 20, 6).timestamp()))
+        self.assertEqual(self.ids(), [])
+        self.assertEqual(self.k.wacht_cache[1]["nachten"], 20)
+
+    def test_meters(self):
+        k = self.k
+        self.vul(2)
+        k.cfg["p1"]["ip"] = k.cfg["batterij"]["ip"] = k.cfg["zon"]["ip"] = "127.0.0.1"
+        k.p1.gelukt({"net_w": 100, "afname_kwh": 1, "levering_kwh": 0, "gas_m3": None}, self.NU - 30)
+        k.accu.gelukt({"vermogen_w": 0, "soc": 50, "geladen_kwh": 1, "ontladen_kwh": 1}, self.NU - 30)
+        k.zon.gelukt({"vermogen_w": 100, "opwek_kwh": 1001}, self.NU - 30)
+        self.assertEqual(self.ids(), [])
+        k.p1.mislukt("De meter antwoordt niet.")
+        self.assertEqual(self.ids(), [])  # één gemiste meting is nog niets
+        k.p1.ts, k.zon.ts = self.NU - 600, self.NU - 3600
+        punten = k.live()["aandacht"]
+        self.assertEqual([p["id"] for p in punten], ["p1", "zon"])
+        self.assertEqual(punten[0]["tekst"], ["De laatste meting was om 11:50 uur.", "De meter antwoordt niet."])
+        k.druk_weg("zon", False)
+        self.assertEqual(self.ids(), ["p1"])
+        k.cfg["aandacht"]["stil"] = {}
+        self.nu = datetime(2027, 1, 20, 20, 0).timestamp()  # in het donker zwijgt de omvormer altijd
+        k.p1.ts = k.accu.ts = self.nu
+        self.assertEqual(self.ids(), [])
+        k.accu.data["storingen"] = ["Te warm"]
+        self.assertEqual(self.ids(), ["storing-batterij Te warm"])
+
+    def test_dag_zonder_zon(self):
+        self.k.cfg["zon"]["ip"] = "127.0.0.1"
+        gisteren = datetime(2027, 1, 19).date()
+        self.vul(3, zon=lambda d: 0 if d == gisteren else 0.1)
+        self.assertEqual(self.ids(), ["geen-zon 2027-01-19"])
+
+    def test_zon_tegen_vorig_jaar(self):
+        self.k.cfg["zon"]["ip"] = "127.0.0.1"
+        self.vul(450, zon=lambda d: 0.4 if d.year < 2026 else 0.1)
+        self.assertEqual(self.ids(), ["zon-jaar 2026-12"])
+        self.assertEqual(self.k._bewaking()["zonjaar_vanaf"], "")
+
+    def test_zonder_zonnepanelen(self):
+        """Nachtverbruik en vergelijken werken ook in een huis zonder panelen; eigen stroom is er dan niet."""
+        k, laatst = self.k, datetime(2027, 1, 20).date()
+        self.vul(20, lambda d: 60 if d == laatst else 0)
+        with k.opslag.db as db:
+            db.execute("UPDATE stand SET opwek_kwh=NULL")
+        self.assertEqual(self.ids(), [])  # panelen die niet zijn gekoppeld: het huisverbruik is niet bekend
+        self.assertFalse(k.vergelijk("dag", "gisteren")["kan"])
+        k.wacht_cache = (None, None)
+        k.cfg["zon"]["geen"] = True
+        self.assertEqual(self.ids(), ["nacht 2027-01-20"])
+        r = k.vergelijk("dag", "gisteren")
+        self.assertTrue(r["kan"])
+        self.assertAlmostEqual(r["huis"][0] - r["huis"][1], 0.36, 2)
+        self.assertIsNone(k.verbruikers("dag")["eigen_pct"])
+        self.assertIsNone(k._bewaking()["zonjaar_vanaf"])
+
+    def test_zonnetijd(self):
+        for dag, op, onder in ((datetime(2026, 12, 21), "08:45", "16:30"), (datetime(2027, 6, 21), "05:20", "22:03")):
+            for gevonden, echt in zip(aandacht.zonnetijd(dag.replace(hour=12).timestamp()), (op, onder)):
+                u, m = map(int, echt.split(":"))
+                self.assertLess(abs(gevonden - dag.replace(hour=u, minute=m).timestamp()), 720)
+
+    def test_vergelijken(self):
+        k = self.k
+        self.vul(3, lambda d: 40 if d.day == 20 else 0)
+        k.bewaar_verbruiker("hand", "", {"naam": "Router", "watt": 10, "uren": 24})
+        r = k.vergelijk("dag", "gisteren")
+        self.assertTrue(r["kan"])
+        self.assertEqual(r["groepen"]["netwerk"], [0.12, 0.12])
+        self.assertAlmostEqual(r["huis"][0] - r["huis"][1], 0.24, 2)
+        self.assertAlmostEqual(sum(g[0] for g in r["groepen"].values()), r["huis"][0], 3)
+        r = k.vergelijk("dag", "week")
+        self.assertEqual((r["kan"], r["vanaf"]), (False, "2027-01-24"))
+        # Van een stekker telt in het lopende uur van gisteren alleen het deel tot dezelfde tijd.
+        self.nu += 1800
+        k.cfg["homebridge"].update(ip="127.0.0.1", vanaf=1)
+        k.stekkers.gelukt([{"id": "tv", "naam": "Tv", "aan": True}], self.nu)
+        k.cfg["verbruikers"]["stekkers"]["tv"] = {"watt": 100}
+        k.opslag.bewaar_aan({(int(self.NU) - 86400, "tv"): 3600, (int(self.NU), "tv"): 1800})
+        self.assertEqual(k.vergelijk("dag", "gisteren")["groepen"]["muziek"], [0.05, 0.05])
+
+    def test_slijtage(self):
+        k = self.k
+        self.assertEqual(kern.STANDAARD["slijtage"], {"prijs": None, "cycli": None, "capaciteit": None})  # begint leeg
+        self.assertIsNone(k._slijtage()["per_kwh"])
+        k.zet_slijtage(1560, 5000)
+        self.assertIsNone(k._slijtage()["per_kwh"])
+        for kwh in (5.15, 5.0, 5.18):  # een lagere stand of een klein verschil verandert niets
+            k._verwerk(accu={"vermogen_w": 0, "soc": 50, "geladen_kwh": 1, "ontladen_kwh": 1, "capaciteit_kwh": kwh})
+        self.assertEqual((k._slijtage()["capaciteit"], k._slijtage()["per_kwh"]), (5.2, 0.06))
+        self.assertEqual(kern.laad_config(k.config_pad)["slijtage"]["capaciteit"], 5.15)
+        self.assertIsNone(k.zet_slijtage(None, None)["per_kwh"])
 
 
 REKENINGEN = [{"van": "2021-04-01", "tot": "2022-04-01", "afname": 2000, "levering": 1000, "gas": 800},  # verzonnen

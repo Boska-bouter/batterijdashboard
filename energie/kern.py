@@ -9,10 +9,11 @@ import time
 import uuid
 from datetime import date, datetime, timedelta
 
-from . import VERSIE, batterij, homebridge, homewizard, jaren, prijzen, zon
+from . import VERSIE, aandacht, batterij, beurten, homebridge, homewizard, jaren, omzet, prijzen, zelf, zon
 from .opslag import KWARTIER, TELLERS, UUR, Opslag, grenzen
 from .simulatie import DETAILS, Simulatie, uurprijs
-from .verbruikers import GROEPEN, MAX_GROEPEN, MAX_METINGEN, Schakelmeter, raad_groep, schatting, seizoen, uren_per_jaar, vensters
+from .verbruikers import (GROEPEN, KLEIN, MAX_GROEPEN, MAX_METINGEN, Schakelmeter, raad_groep, schatting, seizoen, set_vermogen,
+                          uren_per_jaar, vensters, verdeel)
 
 log = logging.getLogger("energie")
 
@@ -36,7 +37,13 @@ STANDAARD = {
     # Alleen om te lezen welke stekkers aan staan. Zonder gebruiker: Homebridge zonder aanmelden.
     "homebridge": {"ip": "", "poort": 8581, "gebruiker": "", "wachtwoord": "", "interval": 10, "vanaf": None},
     # stekkers: {id: {"naam", "watt", "meetellen"}}; hand: {id: {"naam", "watt", "uren"} of {"naam", "kwh_jaar"}}
-    "verbruikers": {"stekkers": {}, "hand": {}, "groepen": GROEPEN},
+    # of hand: {"naam", "keer", "per": "dag"/"week", "kwh_beurt", "van", "tot", eventueel "van2", "tot2", "nacht": zelf beurten herkennen}
+    # sets: {id: {"naam", "groep", "watt", "stekkers": [id]}} van stekkers die altijd samen schakelen en als geheel worden gemeten.
+    "verbruikers": {"stekkers": {}, "hand": {}, "sets": {}, "groepen": GROEPEN},
+    # Slijtage per ontladen kWh = prijs / (cycli x capaciteit). De capaciteit is de hoogste die de batterij zelf heeft gemeld.
+    "slijtage": {"prijs": None, "cycli": None, "capaciteit": None},
+    # stil: {aandachtspunt: tot wanneer het niet wordt gemeld}; nacht: verbruik dat de gebruiker normaal noemt.
+    "aandacht": {"stil": {}, "nacht": None},
     "opslaan_elke_minuten": 5,
 }
 # Alleen voor de gesimuleerde data, zolang er geen eigen contract is ingevuld.
@@ -81,6 +88,23 @@ class Bron:
         if str(fout) != self.fout:
             log.warning("%s", fout)
         self.fout = str(fout)
+
+
+def _tijdvensters(h):
+    """Een apparaat met een tweede tijdvenster als twee apparaten met elk één venster."""
+    return [h] + ([dict(h, van=h["van2"], tot=h["tot2"])] if "van2" in h else [])
+
+
+def _spreid(delen, punten, prijs, gemiddeld, begin, eind, kwh):
+    """Verdeel kWh gelijk over een stuk tijd en tel het op bij 'delen'; alleen wat binnen de punten valt telt. Geeft de kosten."""
+    bedrag, per_s, t, stop = 0, kwh / float(eind - begin), max(begin, punten[0]), min(eind, punten[-1])
+    while t < stop:
+        i, uur = bisect.bisect_right(punten, t) - 1, int(t // UUR * UUR)
+        tot = min(stop, uur + UUR, punten[i + 1])
+        delen[i] += per_s * (tot - t)
+        bedrag += per_s * (tot - t) * prijs.get(uur, gemiddeld or 0)
+        t = tot
+    return bedrag
 
 
 class Tekenbepaler:
@@ -134,11 +158,14 @@ class Kern:
         self.zonslot = threading.Lock()  # de omvormer staat maar één verbinding toe
         self.details_cache = (0, None, None)
         self.opbrengst_cache = (None, None)
+        self.zelf_cache = (None, None)
+        self.wacht_cache = (None, None)
         self.ronde = None
         self.bijwerkfout = None
         self.bijwerkstatus = "De app is net gestart en kijkt over een halve minuut of er een nieuwe versie klaarstaat."
         self.opslag = None
         self.stekkertijd = {}
+        self.omzet, self.omzet_uren = {}, {}  # verlies bij omzetten per richting, en het batterijgebruik per uur
 
     # --- starten en stoppen -------------------------------------------------
 
@@ -149,16 +176,20 @@ class Kern:
             self.teken = Tekenbepaler(self.cfg["batterij"]["teken"])
             self.netteken = Tekenbepaler(self.cfg["batterij"]["net_teken"])
             self.minuten, self.standen, self.laatste_opslag = {}, {}, time.time()
+            self.begonnen = time.time()
             self.schakelmeter = Schakelmeter(self.cfg["batterij"]["interval"] if self.cfg["batterij"]["ip"] else self.cfg["p1"]["interval"])
             self.stekkers, self.stekkeruitleg = Bron(), {}
             self.homebridge = None
             self.bezig = sim
+            self.huiskant, self.huiskant_proef = None, 0  # register van de batterij, en vanaf wanneer het zoeken ernaar zin heeft
+            if sim:
+                self.omzet, self.omzet_uren = {}, {}
             self.prijsfout = None
             # Aparte bestanden: verzonnen data komt nooit bij echte metingen terecht.
             self.opslag = Opslag(os.path.join(self.datamap, "simulatie.db" if sim else "energie.db"))
             self.ronde = threading.Event()
             taken = [self._simuleer] if sim else [self._lees_p1, self._lees_batterij, self._lees_zon, self._haal_prijzen,
-                                                      self._lees_stekkers]
+                                                      self._lees_stekkers, self._volg_nachten, self._volg_omzet]
             self.draden = [threading.Thread(target=t, args=(self.ronde,), daemon=True) for t in taken]
         for d in self.draden:
             d.start()
@@ -225,7 +256,11 @@ class Kern:
         def doe():
             try:
                 with self.batterijslot:
-                    data = batterij.lees(cfg["ip"], cfg["poort"])
+                    data = batterij.lees(cfg["ip"], cfg["poort"], self.huiskant)
+                    if self.huiskant is None and abs(data["vermogen_ruw"]) >= omzet.AAN and time.time() >= self.huiskant_proef:
+                        self.huiskant = batterij.proef_huiskant(cfg["ip"], cfg["poort"], data["vermogen_ruw"])
+                        self.huiskant_proef = time.time() + 6 * UUR
+                        log.info("Vermogen van de batterij aan de kant van het huis: %s", "register %d" % self.huiskant if self.huiskant else "niet gevonden")
             except batterij.BatterijFout as e:
                 with self.slot:
                     self.accu.mislukt(e)
@@ -236,6 +271,11 @@ class Kern:
                 self.cfg["batterij"]["teken"] = richting
                 bewaar_config(self.config_pad, self.cfg)
             data["vermogen_w"] = data.pop("vermogen_ruw") * self.teken.teken
+            kant = data.pop("huiskant_ruw", None)
+            if kant is False:
+                self.huiskant = None
+            elif kant is not None:
+                data["huiskant_w"] = 0 if abs(data["vermogen_w"]) < omzet.RUST else kant if data["vermogen_w"] > 0 else -kant
             self._verwerk(p1=self._net_via_batterij(data), accu=data)
         self._herhaal(ronde, cfg["interval"], doe)
 
@@ -306,11 +346,12 @@ class Kern:
                     self.schakelmeter.wissel(toen, nu, s["id"], s["aan"])
                     self.stekkeruitleg.pop(s["id"], None)
         self.stekkers.gelukt(lijst, nu)
-        for ts, id_, watt, uitleg in self.schakelmeter.klaar(nu):
+        for ts, id_, watt, uitleg in self.schakelmeter.klaar(nu, {"set:" + i: s["stekkers"] for i, s in self.cfg["verbruikers"]["sets"].items()}):
             if watt is None:
                 self.stekkeruitleg[id_] = "Laatste keer schakelen niet gemeten. " + uitleg
             else:
                 self.opslag.bewaar_meting(ts, id_, watt)
+                self.stekkeruitleg.pop(id_, None)
 
     def _huis_nu(self, nu):
         """(huisverbruik in watt van dit moment, of de panelen zijn meegeteld), alleen met verse cijfers. Anders None."""
@@ -447,7 +488,7 @@ class Kern:
     def _verwerk(self, p1=None, accu=None, zonnig=None):
         nu = time.time()
         with self.slot:
-            minuut = self.minuten.setdefault(int(nu) // 60 * 60, {"net": [], "accu": [], "soc": [], "zon": []})
+            minuut = self.minuten.setdefault(int(nu) // 60 * 60, {"net": [], "accu": [], "soc": [], "zon": [], "kant": []})
             if p1:
                 self.p1.gelukt(p1, nu)
                 self.opslag.meld_netbron(nu, p1.get("bron", "p1"))
@@ -455,8 +496,11 @@ class Kern:
                     minuut["net"].append(p1["net_w"])
             if accu:
                 self.accu.gelukt(accu, nu)
+                self._onthoud_capaciteit(accu.get("capaciteit_kwh"))
                 minuut["accu"].append(accu["vermogen_w"])
                 minuut["soc"].append(accu["soc"])
+                if accu.get("huiskant_w") is not None:
+                    minuut["kant"].append(accu["huiskant_w"])
             if zonnig:
                 self.zon.gelukt(zonnig, nu)
                 self.opslag.meld_zonbron(nu, self.cfg["zon"]["serienummer"])
@@ -471,6 +515,13 @@ class Kern:
             if nu - self.laatste_opslag >= self.cfg["opslaan_elke_minuten"] * 60:
                 self._schrijf()
 
+    def _onthoud_capaciteit(self, kwh):
+        """De hoogste stand is die van een nieuwe batterij; zo verandert de slijtage per kWh niet als de batterij ouder wordt."""
+        cfg = self.cfg["slijtage"]
+        if kwh and not self.cfg["simulatie"] and 0.5 <= kwh <= 100 and kwh >= (cfg["capaciteit"] or 0) + 0.05:
+            cfg["capaciteit"] = kwh
+            bewaar_config(self.config_pad, self.cfg)
+
     def _schrijf(self, alles=False):
         """Schrijf in één keer weg, zodat de schijven niet elke paar seconden werk krijgen."""
         nu = time.time()
@@ -479,6 +530,8 @@ class Kern:
         vermogens = [(ts, _gem(m["net"]), _gem(m["accu"]), _gem(m["soc"]), _gem(m["zon"]))
                      for ts, m in ((ts, self.minuten[ts]) for ts in klaar)]
         self.opslag.bewaar(vermogens, [(ts,) + tuple(s.get(t) for t in TELLERS) for ts, s in self.standen.items()])
+        # Alleen als elke meting van die minuut er een heeft; anders zijn de twee kanten niet te vergelijken.
+        self.opslag.bewaar_huiskant([(ts, _gem(m["kant"])) for ts, m in ((ts, self.minuten[ts]) for ts in klaar) if m["kant"] and len(m["kant"]) == len(m["accu"])])
         self.opslag.bewaar_aan(self.stekkertijd)
         self.stekkertijd = {}
         for ts in klaar:
@@ -513,7 +566,185 @@ class Kern:
             uit["p1"]["sinds"] = None if self.cfg["simulatie"] else self.cfg["meters"]["sinds"] or None
             uit["p1"]["richting_bevestigd"] = not via or self.netteken.bevestigd
             uit["batterij"]["richting_bevestigd"] = self.cfg["simulatie"] or self.teken.bevestigd
+            uit["stekkers"] = {"ingesteld": bool(self.cfg["homebridge"]["ip"]), "ts": int(self.stekkers.ts)}
+            uit["aandacht"] = []
+            if not self.cfg["simulatie"]:
+                try:
+                    if uit["zon"]["ingesteld"] and not uit["zon"]["ts"]:
+                        uit["zon"]["ts"] = self.opslag.laatste_zonmeting() or 0
+                    uit["aandacht"] = self._aandacht(nu, uit["zon"]["ts"])
+                except Exception:  # een waarschuwing mag de cijfers zelf nooit in de weg zitten
+                    log.exception("Onverwachte fout bij de aandachtspunten")
             return uit
+
+    # --- aandachtspunten ------------------------------------------------------
+
+    def _aandacht(self, nu, zon_ts):
+        """[{"id", "titel", "tekst", ...}] van wat er nu niet klopt en niet is weggedrukt."""
+        cfg, uit = self.cfg, []
+
+        def meld(id_, titel, *tekst, **meer):
+            if cfg["aandacht"]["stil"].get(id_, 0) <= nu:
+                uit.append(dict(meer, id=id_, titel=titel, tekst=[t for t in tekst if t]))
+
+        def stil(bron, na):
+            return nu - max(bron.ts, self.begonnen) > na
+        batterij_stil = bool(cfg["batterij"]["ip"]) and stil(self.accu, max(aandacht.METER_STIL, 5 * cfg["batterij"]["interval"]))
+        if cfg["p1"]["ip"] and stil(self.p1, max(aandacht.METER_STIL, 5 * cfg["p1"]["interval"])):
+            meld("p1", "De P1-meter geeft geen nieuwe cijfers", aandacht.laatste_meting(self.p1.ts, nu), self.p1.fout)
+        if batterij_stil:
+            meld("batterij", "De batterij geeft geen nieuwe cijfers", aandacht.laatste_meting(self.accu.ts, nu), self.accu.fout)
+        if cfg["zon"]["ip"] and aandacht.overdag(nu) and nu - max(zon_ts, self.begonnen) > aandacht.ZON_STIL:
+            meld("zon", "De zonnepanelen geven geen nieuwe cijfers", aandacht.laatste_meting(zon_ts, nu),
+                 "Overdag hoort er steeds een nieuwe meting te komen. Kijk of de omvormer aanstaat en of het netwerk werkt.")
+        if cfg["homebridge"]["ip"] and (isinstance(self.stekkers.fout, homebridge.AanmeldFout) or stil(self.stekkers, aandacht.STEKKERS_STIL)):
+            meld("stekkers", "Homebridge geeft de stekkers niet door", aandacht.laatste_meting(self.stekkers.ts, nu),
+                 str(self.stekkers.fout or ""), "Zolang dit duurt, telt het verbruik van je stekkers niet mee.")
+        if self.zon.data and self.zon.data.get("storing") and nu - self.zon.ts < aandacht.ZON_STIL:
+            meld("storing-zon", "De omvormer van je zonnepanelen meldt een storing", "Kijk op het scherm van de omvormer of in de app van SolarEdge wat er aan de hand is.")
+        if self.accu.data and self.accu.data.get("storingen") and not batterij_stil:
+            tekst = ", ".join(self.accu.data["storingen"])
+            meld("storing-batterij " + tekst, "De batterij meldt een storing", "De batterij geeft door: %s." % tekst)
+        for punt in self._wacht(nu)["punten"]:
+            meld(punt["id"], punt["titel"], *punt["tekst"], **{k: w for k, w in punt.items() if k not in ("id", "titel", "tekst")})
+        return uit
+
+    def _wacht(self, nu):
+        """De controles die in de geschiedenis kijken. Eens per uur, en zodra de nacht voorbij is, is vaak genoeg."""
+        nacht = self.cfg["aandacht"]["nacht"]
+        sleutel = (self.opslag, int(nu + 2400) // UUR, json.dumps(nacht))
+        if self.wacht_cache[0] != sleutel:
+            self._schrijf()
+            uit = {"punten": []}
+            for controle in (self._nachtverbruik, self._dag_zonder_zon, self._zon_vorig_jaar):
+                controle(datetime.fromtimestamp(nu), uit)
+            self.wacht_cache = (sleutel, uit)
+        return self.wacht_cache[1]
+
+    def _nachtverbruik(self, nu, uit):
+        """Gemiddeld huisverbruik van 2:00 tot 5:00 uur, vergeleken met de nachten ervoor."""
+        geen_zon = self.cfg["zon"]["geen"]
+        begin = self.opslag.huis_vanaf(geen_zon)
+        if begin is None:
+            uit["nachten"] = None
+            return
+        laatst = nu.date() if nu.hour * 60 + nu.minute >= 315 else nu.date() - timedelta(days=1)
+        nachten, laatste, los = [], self._laatste(), {}
+        if self._nachtapparaten():
+            # Een beurt van de vaatwasser of wasmachine is niet vreemd. Die is pas bekend als er in de hele nacht is gezocht.
+            gezocht, gevonden = self._beurten()
+            if str(laatst) not in gezocht:
+                laatst -= timedelta(days=1)
+            for b in gevonden:
+                if b["apparaten"] != []:
+                    los.update({int(u): los.get(int(u), 0) + kwh for u, kwh in b["uren"].items()})
+        for n in range(22):
+            d = datetime.combine(laatst - timedelta(days=n), datetime.min.time())
+            nachten.append((int(d.replace(hour=2).timestamp()), int(d.replace(hour=5).timestamp())))
+        watt = []
+        for van, tot in nachten:
+            kwh = self.opslag.huis_per_vak([van, tot], laatste, geen_zon)[0][0] if van >= begin and self.opslag.gemeten(van, tot) else None
+            zonder = sum(los.get(u, 0) for u in range(van, tot, UUR))
+            watt.append(None if kwh is None else max(0, kwh - zonder) * 3600000.0 / (tot - van))
+        uit["nachten"] = len([w for w in watt if w is not None])
+        eigen = self.cfg["aandacht"]["nacht"]
+        eigen = eigen["watt"] if eigen and eigen["dag"] >= str(laatst - timedelta(days=21)) else 0
+        hoog = aandacht.nacht(watt, eigen)
+        if not hoog:
+            return
+        punt = {"id": "nacht %s" % laatst, "titel": "Vannacht meer verbruik dan normaal", "normaal": True, "tekst": [
+            "Tussen 2:00 en 5:00 uur gebruikte je huis gemiddeld %d W. Normaal is dat ongeveer %d W, gemeten over de laatste %d nachten."
+            % (round(hoog[0]), round(hoog[1]), aandacht.NACHTEN)], "watt": round(hoog[0], 1)}
+        if laatst < nu.date():
+            punt["titel"] = "Vorige nacht meer verbruik dan normaal"
+        if any(u in los for u in range(*nachten[0], UUR)):
+            punt["tekst"].append("De beurten van de vaatwasser en de wasmachine zijn hier niet meegeteld.")
+        else:
+            punt.update(self._nachtgroep(nachten, watt, hoog[0] - hoog[1]))
+        uit["punten"].append(punt)
+
+    def _nachtgroep(self, nachten, watt, extra):
+        """Welke groep het verschil verklaart, als dat voor minstens de helft uit één groep komt."""
+        vanaf = (self.cfg["homebridge"]["vanaf"] or 0) if self.cfg["homebridge"]["ip"] else 0
+        eerder = [n for n, w in zip(nachten[1:], watt[1:]) if w is not None and n[0] >= vanaf][:7]
+        if not eerder or nachten[0][0] < vanaf:
+            return {}
+        _, nu, apparaten = self._per_groep(*nachten[0])
+        toen = [self._per_groep(*n) for n in eerder]
+        uren = (nachten[0][1] - nachten[0][0]) / 3600000.0
+        stijging = {g: (k - sum(t[1][g] for t in toen) / len(toen)) / uren for g, k in nu.items()}
+        groep = max(stijging, key=stijging.get)
+        if stijging[groep] < 0.5 * extra:
+            return {}
+        if not groep:
+            return {"groep": "", "groepnaam": "Overig", "erbij": "Dat verklaart de app nog niet: de apparaten in je lijst gebruikten ongeveer evenveel als anders."}
+        uit = {"groep": groep, "groepnaam": next(g["naam"] for g in self.cfg["verbruikers"]["groepen"] if g["id"] == groep)}
+        # Een stekker die nu de hele nacht aan stond en anders meestal niet.
+        def aan(lijst, id_):
+            return sum(a["uren_aan"] for a in lijst if a["id"] == id_) / 3.0
+        lang = [a for a in apparaten if a["soort"] == "stekker" and a["groep"] == groep and a["meetellen"] and a["watt"]
+                and aan(apparaten, a["id"]) > 0.9 and sum(aan(t[2], a["id"]) for t in toen) / len(toen) < 0.5]
+        if lang:
+            uit["erbij"] = "%s stond de hele nacht aan." % max(lang, key=lambda a: a["watt"])["naam"]
+        return uit
+
+    def _dag_zonder_zon(self, nu, uit):
+        """Gisteren gaf de omvormer wel antwoord, maar geen stroom."""
+        if not self.cfg["zon"]["ip"]:
+            return
+        van, tot = (grenzen("dag", str(nu.date() - timedelta(days=1)))[i] for i in (0, -1))
+        op, onder = aandacht.zonnetijd((van + tot) // 2)
+        aantal, opwek = self.opslag.opwek_tussen(int(op), int(onder))
+        if aantal >= 8 and opwek is not None and opwek < 0.05:
+            uit["punten"].append({"id": "geen-zon %s" % (nu.date() - timedelta(days=1)), "titel": "De zonnepanelen leverden gisteren niets", "tekst": [
+                "De omvormer gaf wel antwoord, maar er kwam de hele dag geen stroom uit.",
+                "Bij sneeuw of heel donker weer kan dat. Gebeurt het vaker, kijk dan of de groep van de zonnepanelen in de meterkast aanstaat en of de omvormer een melding geeft."]})
+
+    def _zon_vorig_jaar(self, nu, uit):
+        """De vorige maand vergeleken met dezelfde maand een jaar eerder, als beide helemaal zijn gemeten."""
+        begin = self.opslag.zon_vanaf() if self.cfg["zon"]["ip"] else None
+        if begin is None:
+            return
+        b = datetime.fromtimestamp(begin)
+        eerste = b if b == datetime(b.year, b.month, 1) else datetime(b.year + b.month // 12, b.month % 12 + 1, 1)
+        uit["zonjaar"] = "%04d-%02d-01" % (eerste.year + 1 + eerste.month // 12, eerste.month % 12 + 1)
+        if str(nu.date()) < uit["zonjaar"]:
+            return
+        maand = nu.date().replace(day=1) - timedelta(days=1)
+        laatste, kwh = self._laatste(), []
+        for jaar in (maand.year, maand.year - 1):
+            randen = grenzen("maand", "%04d-%02d-01" % (jaar, maand.month))
+            kwh.append(self.opslag.totalen("maand", "%04d-%02d-01" % (jaar, maand.month), laatste)["totaal"]["opwek_kwh"] if randen[0] >= begin else None)
+        if None not in kwh and kwh[1] >= 10 and kwh[0] < 0.6 * kwh[1]:
+            uit["punten"].append({"id": "zon-jaar %s" % str(maand)[:7], "titel": "De zonnepanelen leverden minder dan vorig jaar", "tekst": [
+                "Vorige maand leverden ze %d kWh. In dezelfde maand een jaar eerder was dat %d kWh." % (round(kwh[0]), round(kwh[1])),
+                "Een deel daarvan is het weer. Kijk of er schaduw of vuil op de panelen is gekomen en of alle panelen nog meedoen."]})
+
+    def druk_weg(self, id_, normaal):
+        """Een dag niet melden, of het verbruik van deze nacht normaal noemen."""
+        with self.slot:
+            nu, cfg = time.time(), self.cfg["aandacht"]
+            punt = next((p for p in self._aandacht(nu, self.zon.ts or self.opslag.laatste_zonmeting() or 0) if p["id"] == id_), None)
+            if punt is None:
+                return {}  # het is intussen al opgelost
+            if normaal and punt.get("normaal"):
+                cfg["nacht"] = {"watt": punt["watt"], "dag": datetime.fromtimestamp(nu).strftime("%Y-%m-%d")}
+            cfg["stil"] = dict({k: t for k, t in cfg["stil"].items() if t > nu}, **{id_: int(nu) + 86400})
+            bewaar_config(self.config_pad, self.cfg)
+        return {}
+
+    def _bewaking(self):
+        """Voor het instelscherm: hoe ver de controles zijn die eerst een tijd moeten meten."""
+        if self.cfg["simulatie"]:
+            return None
+        nu = time.time()
+        w, vandaag = self._wacht(nu), datetime.fromtimestamp(nu).date()
+        n = w.get("nachten")
+        over = None if n is None else max(0, aandacht.NACHTEN + 1 - n)
+        zonjaar = w.get("zonjaar")
+        return {"zon": bool(self.cfg["zon"]["ip"]), "nachten": aandacht.NACHTEN,
+                "nacht_vanaf": None if n is None else str(vandaag + timedelta(days=over)) if over else "",
+                "zonjaar_vanaf": None if not zonjaar else zonjaar if zonjaar > str(vandaag) else ""}
 
     def details(self):
         """Extra gegevens van de batterij; hooguit eens per tien seconden echt opgevraagd."""
@@ -530,7 +761,7 @@ class Kern:
             if van != (ip, poort) or time.time() - ts > 10:
                 ruw = batterij.lees_details(ip, poort)
                 self.details_cache = (time.time(), (ip, poort), ruw)
-        return {"ingesteld": True, "details": batterij.samenvatting(ruw)}
+        return {"ingesteld": True, "details": batterij.samenvatting(ruw), "omzet": self._omzetbeeld()}
 
     def _laatste(self):
         """(tijd, {teller: stand}) van dit moment, of None."""
@@ -565,18 +796,61 @@ class Kern:
             contract = self._contract()
             prijs = {ts: prijzen.totaalprijs(contract, ts, k) for ts, k in self.opslag.prijzen(van // UUR * UUR, nu).items()} if contract else {}
             gemiddeld = sum(prijs.values()) / len(prijs) if prijs else None
-            apparaten = self._stekkerlijst(punten, prijs, gemiddeld) if hb["ip"] else []
-            apparaten += [self._handapparaat(id_, h, punten, prijs, gemiddeld) for id_, h in eigen["hand"].items()]
-            groepen = [g["id"] for g in eigen["groepen"]]
-            for a in apparaten:
-                keuze = eigen["hand" if a["soort"] == "hand" else "stekkers"].get(a["id"], {}).get("groep")
-                groep = raad_groep(a["naam"]) if keuze is None else keuze
-                a["groep"] = groep if groep in groepen else ""
+            apparaten = self._apparaten(punten, prijs, gemiddeld)
             huis_nu, bekend = self._huis_nu(nu), [k for k in huis if k is not None]
             uit.update(van=van, later=van > randen[0], huis_kwh=round(sum(bekend), 3) if bekend else None, apparaten=apparaten,
                        groepen=eigen["groepen"], vakjes=self._vakjes(randen, punten, huis), nu=nu, stromen=stromen,
-                       huis_w=None if huis_nu is None else round(max(0, huis_nu[0])), volledig=bool(huis_nu and (huis_nu[1] or geen_zon)))
+                       beurten=self._beurtenlijst(nu), huis_w=None if huis_nu is None else round(max(0, huis_nu[0])), volledig=bool(huis_nu and (huis_nu[1] or geen_zon)), eigen_pct=self._eigen_pct(van, nu + 1, self._laatste()))
             return uit
+
+    def _apparaten(self, punten, prijs, gemiddeld):
+        """Alle apparaten met hun verbruik tussen de punten en de groep waar ze bij horen."""
+        eigen = self.cfg["verbruikers"]
+        apparaten = self._stekkerlijst(punten, prijs, gemiddeld) if self.cfg["homebridge"]["ip"] else []
+        nachten, gevonden = self._beurten() if self._nachtapparaten() else ({}, [])
+        apparaten += [self._beurtapparaat(id_, h, punten, prijs, gemiddeld, nachten, gevonden) if "keer" in h else
+                      self._handapparaat(id_, h, punten, prijs, gemiddeld) for id_, h in eigen["hand"].items()]
+        groepen = [g["id"] for g in eigen["groepen"]]
+        in_set = {id_: s for s in eigen["sets"].values() for id_ in s["stekkers"]}
+        for a in apparaten:
+            keuze = a["groep"] if a["soort"] == "set" else in_set[a["id"]]["groep"] if a["id"] in in_set else eigen["hand" if a["soort"] == "hand" else "stekkers"].get(a["id"], {}).get("groep")
+            groep = raad_groep(a["naam"]) if keuze is None else keuze
+            a["groep"] = groep if groep in groepen else ""
+        verlies = self._omzetregel(punten, prijs, gemiddeld)
+        return apparaten + ([dict(verlies, groep="opwek" if "opwek" in groepen else "")] if verlies else [])
+
+    def _per_groep(self, van, tot):
+        """(huisverbruik of None, {groep: kWh}, apparaten) tussen twee tijden; "" is Overig, met alles wat niet is toegewezen."""
+        huis = self.opslag.huis_per_vak([van, tot], self._laatste(), self.cfg["zon"]["geen"])[0][0]
+        apparaten = self._apparaten([van, tot], {}, None)
+        per = dict.fromkeys([g["id"] for g in self.cfg["verbruikers"]["groepen"]] + [""], 0.0)
+        for a in apparaten:
+            if a.get("meetellen", True) and not a.get("set"):
+                per[a["groep"]] += sum(a["delen"] or [])
+        if huis is not None:
+            per[""] += huis - sum(per.values())
+        return huis, per, apparaten
+
+    def vergelijk(self, soort, met):
+        """De lopende dag, week, maand of het jaar naast een eerdere, allebei geteld tot hetzelfde moment."""
+        with self.slot:
+            if self.cfg["simulatie"]:
+                return {"kan": False, "vanaf": None}
+            nu = datetime.fromtimestamp(int(time.time()))
+            van, toen_van, toen_tot = _eerder(soort, met, nu)
+            hb, huis_vanaf = self.cfg["homebridge"], self.opslag.huis_vanaf(self.cfg["zon"]["geen"])
+            uit = {"soort": soort, "met": met, "nu": int(nu.timestamp()), "toen": [toen_van, toen_tot], "kan": False, "vanaf": None}
+            if huis_vanaf is None:
+                return uit
+            begin = max(huis_vanaf, (hb["vanaf"] or 0) if hb["ip"] else 0)
+            if toen_van < begin:
+                dag = next((nu + timedelta(days=n) for n in range(1, 800) if _eerder(soort, met, nu + timedelta(days=n))[1] >= begin), None)
+                return dict(uit, gemeten_sinds=begin, vanaf=dag and dag.strftime("%Y-%m-%d"))
+            self._schrijf()
+            (huis, per, _), (huis_toen, per_toen, _) = self._per_groep(van, uit["nu"]), self._per_groep(toen_van, toen_tot)
+            if huis is None or huis_toen is None:
+                return uit
+            return dict(uit, kan=True, huis=[round(huis, 4), round(huis_toen, 4)], groepen={g: [round(per[g], 4), round(per_toen[g], 4)] for g in per})
 
     @staticmethod
     def _vakjes(randen, punten, huis):
@@ -614,34 +888,218 @@ class Kern:
         return dict(h, id=id_, soort="hand", kwh=round(sum(delen), 3), delen=[round(d, 4) for d in delen], nu_w=round(nu_w, 1), gemiddeld=spreiden,
                     kosten=None if kosten is None else round(kosten, 4))
 
+    # --- verlies bij omzetten -----------------------------------------------------
+
+    def _volg_omzet(self, ronde):
+        """Vergelijk een paar keer per dag de batterij met de P1-meter, met alle minuten van de laatste vier maanden."""
+        if not self.cfg["batterij"]["ip"]:
+            return
+
+        def doe():
+            with self.slot:
+                self._schrijf()
+                opslag = self.opslag
+            uit = omzet.bepaal(opslag.batterijminuten(int(time.time()) - 120 * 86400))
+            uren = opslag.batterij_per_uur(0, omzet.RUST)
+            tellers = opslag.batterijtellers(0, int(time.time()))
+            for i, richting in enumerate(omzet.RICHTINGEN):
+                r = uit[richting]
+                if r["model"]:
+                    mee = [(tellers[u][i], w[2 + 2 * i] / 60000.0, self._uurverlies(r["model"], w, i)) for u, w in uren.items() if w[0] == 60 and u in tellers]
+                    r["cellen"] = omzet.tellers_van_cellen(mee, r["model"], richting)
+            with self.slot:
+                self.omzet, self.omzet_uren = uit, uren
+        self._herhaal(ronde, 6 * UUR, doe)
+
+    @staticmethod
+    def _uurverlies(model, uur, i):
+        """kWh verlies in één uur uit batterij_per_uur; i is 0 voor ontladen en 1 voor laden."""
+        return (model[0] * uur[1 + 2 * i] + model[1] * uur[2 + 2 * i]) / 60000.0
+
+    def _omzetverlies(self):
+        """{begin van het uur: (kWh bij ontladen, kWh bij laden)}. Alleen wat ook echt in het gemeten huisverbruik zit."""
+        modellen = [r["model"] if r.get("cellen") else None for r in (self.omzet.get(n, {}) for n in omzet.RICHTINGEN)]
+        if not any(modellen):
+            return {}
+        vanaf = max(self.omzet_uren, default=0)
+        self.omzet_uren.update(self.opslag.batterij_per_uur(vanaf, omzet.RUST))
+        return {u: tuple(self._uurverlies(m, w, i) if m else 0.0 for i, m in enumerate(modellen)) for u, w in self.omzet_uren.items()}
+
+    def _omzet_nu(self):
+        """(watt aan de kant van de cellen, watt aan de kant van het huis) van dit moment; het tweede is None zolang het verlies niet bekend is."""
+        if self.accu.data is None or time.time() - self.accu.ts > max(30, 3 * self.cfg["batterij"]["interval"]):
+            return None, None
+        w = self.accu.data["vermogen_w"]
+        model = self.omzet.get("laden" if w > 0 else "ontladen", {}).get("model")
+        weg = omzet.verlies(model, w) if model else 0 if abs(w) < omzet.RUST else None
+        return w, None if weg is None else w + weg
+
+    def _omzetregel(self, punten, prijs, gemiddeld):
+        """Het verlies als apparaat in de lijst, of None zolang er niets over bekend is."""
+        if not any(r.get("model") for r in self.omzet.values()):
+            return None
+        delen, bedrag = [0.0] * (len(punten) - 1), 0
+        for uur, kwh in self._omzetverlies().items():
+            if uur + UUR > punten[0] and uur < punten[-1] and sum(kwh):
+                bedrag += _spreid(delen, punten, prijs, gemiddeld, uur, min(uur + UUR, max(uur + 60, time.time())), sum(kwh))
+        cellen, huis = self._omzet_nu()
+        return {"id": "omzetverlies", "soort": "verlies", "naam": "Omzetverlies batterij", "meetellen": True,
+                "kwh": round(sum(delen), 3) if any(r.get("cellen") for r in self.omzet.values()) else None,
+                "delen": [round(d, 4) for d in delen], "kosten": None if gemiddeld is None else round(bedrag, 4),
+                "nu_w": None if huis is None else round(huis - cellen, 1), "cellen_w": cellen, "huis_w": huis}
+
+    def _omzetbeeld(self):
+        """Voor de pagina Batterijdetails."""
+        with self.slot:
+            if self.cfg["simulatie"] or not self.omzet:
+                return None
+            cellen, huis = self._omzet_nu()
+            return dict({n: {k: r.get(k) for k in ("keren", "bron", "marge", "pct")} for n, r in self.omzet.items()}, nodig=omzet.NODIG, cellen_w=cellen, huis_w=huis)
+
+    # --- beurten ----------------------------------------------------------------
+
+    def _nachtapparaten(self):
+        return {i: h["naam"] for i, h in self.cfg["verbruikers"]["hand"].items() if h.get("nacht")}
+
+    def _volg_nachten(self, ronde):
+        def doe():
+            with self.slot:
+                self._zoek_beurten()
+        self._herhaal(ronde, 600, doe)
+
+    def _zoek_beurten(self, opnieuw=False):
+        """Zoek in elke nacht die voorbij is één keer naar beurten. opnieuw: ook in nachten die al zijn bekeken."""
+        begin = self.opslag.eerste_minuut()
+        if not self._nachtapparaten() or begin is None or self.cfg["simulatie"]:
+            return
+        self._schrijf()
+        nu, bekend = time.time(), {} if opnieuw else self.opslag.nachten()
+        dag = max(beurten.nacht_van(begin), datetime.fromtimestamp(nu).date() - timedelta(days=60))
+        # Een fornuis of waterkoker op vaste tijden verwarmt ook flink, maar is geen beurt.
+        andere = [h for h in self.cfg["verbruikers"]["hand"].values() if "van" in h and not h.get("nacht") and ("keer" in h or h["watt"] >= 500)]
+        while beurten.nacht(dag)[1] + 120 <= nu:
+            if str(dag) not in bekend:
+                van, tot = beurten.nacht(dag)
+                watt = self.opslag.huis_per_minuut(van, tot, bool(self.cfg["batterij"]["ip"]))
+                self.opslag.bewaar_nacht(str(dag), beurten.zoek(watt, van, tot, [v for h in andere for deel in _tijdvensters(h) for v in vensters(deel, van, tot)]))
+            dag += timedelta(days=1)
+
+    def _beurten(self):
+        """({datum: gemeten}, beurten met de apparaten waar ze bij horen)"""
+        return self.opslag.nachten(), beurten.deel_toe(self.opslag.beurten(), self._nachtapparaten())
+
+    def _beurtenlijst(self, nu):
+        """De beurten van de laatste zestig dagen, de nieuwste eerst."""
+        if not self._nachtapparaten():
+            return []
+        return [{"id": b["van"], "tot": b["tot"], "kwh": b["kwh"], "apparaten": b["apparaten"], "zeker": b["zeker"]}
+                for b in reversed(self._beurten()[1]) if b["van"] > nu - 60 * 86400]
+
+    def kies_beurt(self, begin, gekozen):
+        """gekozen: de ids van een of twee apparaten, of leeg als het iets anders was."""
+        with self.slot:
+            if not set(gekozen) <= set(self._nachtapparaten()) or not self.opslag.kies_beurt(begin, sorted(set(gekozen))):
+                raise KeyError(begin)
+        return {}
+
+    def _beurtapparaat(self, id_, h, punten, prijs, gemiddeld, nachten, gevonden):
+        """Het ingevulde aantal beurten, gelijk verdeeld over de gekozen uren. In een gemeten nacht telt alleen wat er is herkend."""
+        nu, delen, bedrag, keren, geschat = punten[-1], [0.0] * (len(punten) - 1), 0, 0, False
+        per_dag, tijden = h["keer"] / (7.0 if h["per"] == "week" else 1.0), _tijdvensters(h)
+        lang = [((int(v["tot"][:2]) - int(v["van"][:2])) * 60 + int(v["tot"][3:]) - int(v["van"][3:])) % 1440 or 1440 for v in tijden]
+
+        def tel(begin, eind, kwh):
+            nonlocal bedrag
+            bedrag += _spreid(delen, punten, prijs, gemiddeld, begin, eind, kwh)
+        # Beurten in de nacht worden herkend; overdag telt alleen wat er dan van het ingevulde aantal nog over is.
+        nachts = [bool(h.get("nacht")) and beurten.in_nacht(v["van"], v["tot"]) for v in tijden]
+        deel_nacht = sum(m for m, n in zip(lang, nachts) if n) / float(sum(lang))
+        per_nacht = {}
+        for b in gevonden if h.get("nacht") else []:
+            if id_ in (b["apparaten"] or []):
+                dag = str(beurten.nacht_van(b["van"]))
+                per_nacht[dag] = per_nacht.get(dag, 0) + 1
+
+        def over(dag):
+            """Beurten per dag die overdag nog verwacht worden, na de zeven nachten tot en met deze datum."""
+            week = [str(dag - timedelta(days=n)) for n in range(7)]
+            return max(0, per_dag - sum(per_nacht.get(d, 0) if nachten.get(d) else per_dag * deel_nacht for d in week) / 7.0)
+        for v, m, nacht in zip(tijden, lang, nachts):
+            for a, b in vensters(v, punten[0], nu):
+                if nacht and nachten.get(str(beurten.nacht_van(a))):
+                    continue
+                if h.get("nacht") and not nacht:
+                    keer = over(datetime.fromtimestamp(a).date()) * m / float(sum(l for l, n in zip(lang, nachts) if not n))
+                else:
+                    keer = per_dag * m / float(sum(lang))
+                tel(a, b, keer * h["kwh_beurt"] * (b - a) / (m * 60.0))
+                geschat = True
+        if h.get("nacht"):
+            hand = self.cfg["verbruikers"]["hand"]
+            for b in gevonden:
+                if id_ in (b["apparaten"] or []) and b["tot"] > punten[0]:
+                    som = sum(hand[i]["kwh_beurt"] for i in b["apparaten"])
+                    deel = h["kwh_beurt"] / som if som else 1.0 / len(b["apparaten"])
+                    keren += 1
+                    for uur, kwh in b["uren"].items():
+                        tel(int(uur), int(uur) + UUR, kwh * deel)
+        return dict(h, id=id_, soort="hand", kwh=round(sum(delen), 3), delen=[round(d, 4) for d in delen], nu_w=None, gemiddeld=False,
+                    herkend=keren, geschat=geschat, kosten=None if gemiddeld is None else round(bedrag, 4))
+
     def _stekkerlijst(self, punten, prijs, gemiddeld):
         van, nu = punten[0], punten[-1]
         aan, metingen, lijst = self.opslag.aan_per_uur(van, nu), self.opslag.metingen(MAX_METINGEN), []
+        tijden, sets = {}, self.cfg["verbruikers"]["sets"]
+        in_set = {id_: i for i, s in sets.items() for id_ in s["stekkers"]}
         vers = nu - self.stekkers.ts < max(60, 3 * self.cfg["homebridge"]["interval"])
         for s in self.stekkers.data or []:
             eigen = self.cfg["verbruikers"]["stekkers"].get(s["id"], {})
             gemeten, wisselt = schatting(metingen.get(s["id"], []))
             watt = eigen["watt"] if eigen.get("watt") is not None else gemeten
             uren = aan.get(s["id"], {})
-            kwh = kosten = delen = nu_w = None
-            if watt is not None:
-                kwh = watt * sum(uren.values()) / 3600000.0
-                delen = [0.0] * (len(punten) - 1)
-                for u, sec in uren.items():
-                    delen[max(0, bisect.bisect_right(punten, u) - 1)] += watt * sec / 3600000.0
-                delen = [round(d, 4) for d in delen]
-                if vers and s["aan"] is not None:
-                    nu_w = watt if s["aan"] else 0
-                if gemiddeld is not None:
-                    kosten = round(sum(watt * sec / 3600000.0 * prijs.get(u, gemiddeld) for u, sec in uren.items()), 4)
-                kwh = round(kwh, 3)
+            if nu < time.time() - 60:  # een tijd in het verleden: van het laatste uur telt alleen het deel tot 'nu'
+                uren = {u: sec * min(1, (nu - u) / float(UUR)) for u, sec in uren.items()}
+            tijden[s["id"]] = uren
+            kwh, delen, kosten = self._tel_uren([(watt, uren)], punten, prijs, gemiddeld)
+            nu_w = (watt if s["aan"] else 0) if watt is not None and vers and s["aan"] is not None else None
             lijst.append({"id": s["id"], "soort": "stekker", "stekker": s["naam"], "naam": eigen.get("naam") or s["naam"],
                           "aan": s["aan"] if vers else None, "watt": watt, "eigen_watt": eigen.get("watt"), "gemeten_watt": gemeten,
                           "keren": len(metingen.get(s["id"], [])), "wisselt": wisselt, "uren_aan": round(sum(uren.values()) / 3600.0, 2),
-                          "kwh": kwh, "kosten": kosten, "delen": delen, "nu_w": nu_w, "meetellen": self._telt_mee(s),
+                          "kwh": kwh, "kosten": kosten, "delen": delen, "nu_w": nu_w, "meetellen": self._telt_mee(s), "set": in_set.get(s["id"]),
                           "type": s.get("type"), "geen_stekker": s.get("geen_stekker"),
                           "bezig": self.schakelmeter.bezig(s["id"]), "uitleg": self.stekkeruitleg.get(s["id"])})
-        return lijst
+        per_id = {a["id"]: a for a in lijst}
+        return lijst + [self._setregel(i, s, per_id, tijden, metingen.get("set:" + i, []), punten, prijs, gemiddeld) for i, s in sets.items()]
+
+    @staticmethod
+    def _tel_uren(stukken, punten, prijs, gemiddeld):
+        """(kWh, kWh per vak, kosten) van [(watt, {begin van het uur: seconden aan})]; None als het vermogen niet bekend is."""
+        if any(watt is None for watt, _ in stukken):
+            return None, None, None
+        delen, kwh, kosten = [0.0] * (len(punten) - 1), 0.0, 0.0
+        for watt, uren in stukken:
+            for u, sec in uren.items():
+                k = watt * sec / 3600000.0
+                delen[max(0, bisect.bisect_right(punten, u) - 1)] += k
+                kwh += k
+                kosten += k * prijs.get(u, gemiddeld or 0)
+        return round(kwh, 3), [round(d, 4) for d in delen], None if gemiddeld is None else round(kosten, 4)
+
+    def _setregel(self, id_, s, per_id, tijden, metingen, punten, prijs, gemiddeld):
+        """Een set als één apparaat. De stekkers zelf houden hun eigen regel, met 'set' erin, en tellen niet apart mee."""
+        leden = [per_id.get(i, {}) for i in s["stekkers"]]
+        bekend = [a.get("watt") for a in leden]
+        watt, bron = set_vermogen(s.get("watt"), metingen, bekend)
+        deel = [None] * len(leden) if watt is None else verdeel(watt, bekend)
+        kwh, delen, kosten = self._tel_uren([(w, tijden.get(i, {})) for w, i in zip(deel, s["stekkers"])], punten, prijs, gemiddeld)
+        aan = [a.get("aan") for a in leden]
+        gemeten, wisselt = schatting(metingen)
+        return {"id": "set:" + id_, "soort": "set", "naam": s["naam"], "groep": s["groep"], "meetellen": True, "stekkers": s["stekkers"],
+                "aan": None if None in aan else any(aan), "aantal_aan": None if None in aan else sum(aan), "watt": watt, "bron": bron,
+                "eigen_watt": s.get("watt"), "gemeten_watt": gemeten, "som_watt": None if None in bekend else round(sum(bekend), 1),
+                "klein": gemeten is not None and gemeten < KLEIN, "wisselt": wisselt, "keren": len(metingen), "kwh": kwh, "delen": delen, "kosten": kosten,
+                "nu_w": None if watt is None or None in aan else round(sum(w for w, a in zip(deel, aan) if a), 1),
+                "bezig": any(a.get("bezig") for a in leden), "uitleg": self.stekkeruitleg.get("set:" + id_)}
 
     def koppel_homebridge(self, gegevens):
         """gegevens None: ontkoppelen. Anders eerst proberen en pas bewaren als het lukt."""
@@ -668,9 +1126,33 @@ class Kern:
                 id_ = id_ if id_ in groep else uuid.uuid4().hex[:16]
             elif id_ not in [s["id"] for s in self.stekkers.data or []]:
                 raise KeyError(id_)
+            if gegevens.get("nacht") and len(set(self._nachtapparaten()) - {id_}) > 1:
+                raise ValueError("De app kan in de nacht hooguit twee apparaten uit elkaar houden.")
             groep[id_] = gegevens if soort == "hand" else dict(groep.get(id_, {}), **gegevens)
             bewaar_config(self.config_pad, self.cfg)
+            if soort == "hand":
+                self._zoek_beurten(opnieuw=True)
         return {"id": id_}
+
+    def bewaar_set(self, id_, gegevens):
+        """gegevens: {"naam", "groep", "watt", "stekkers"}. Een stekker hoort bij hooguit één set."""
+        with self.slot:
+            sets = self.cfg["verbruikers"]["sets"]
+            telt = {s["id"] for s in self.stekkers.data or [] if self._telt_mee(s)}
+            bezet = {i for n, s in sets.items() if n != id_ for i in s["stekkers"]}
+            if not set(gegevens["stekkers"]) <= telt - bezet:
+                raise ValueError("Een van deze stekkers hoort al bij een andere set of telt niet meer mee. Open het scherm opnieuw.")
+            if id_ not in sets:
+                id_ = uuid.uuid4().hex[:16]
+            elif set(sets[id_]["stekkers"]) != set(gegevens["stekkers"]):
+                self._vergeet_set(id_)  # een ander geheel heeft een ander vermogen
+            sets[id_] = gegevens
+            bewaar_config(self.config_pad, self.cfg)
+        return {"id": id_}
+
+    def _vergeet_set(self, id_):
+        self.opslag.wis_stekker("set:" + id_)
+        self.stekkeruitleg.pop("set:" + id_, None)
 
     def kies_stekkers(self, keuze):
         """keuze: {id: telt mee}. Alleen stekkers die nu in Homebridge staan."""
@@ -679,6 +1161,14 @@ class Kern:
             for s in self.stekkers.data or []:
                 if s["id"] in keuze:
                     groep[s["id"]] = dict(groep.get(s["id"], {}), meetellen=keuze[s["id"]])
+            sets = self.cfg["verbruikers"]["sets"]
+            for id_, s in list(sets.items()):  # wat niet meer meetelt, gaat ook uit de set
+                over = [i for i in s["stekkers"] if keuze.get(i) is not False]
+                if len(over) < len(s["stekkers"]):
+                    self._vergeet_set(id_)
+                    s["stekkers"] = over
+                    if len(over) < 2:
+                        del sets[id_]
             bewaar_config(self.config_pad, self.cfg)
         return {}
 
@@ -699,6 +1189,8 @@ class Kern:
             for id_, groep in indeling.items():
                 if id_ in eigen["hand"]:
                     eigen["hand"][id_]["groep"] = ids.get(groep, "")
+                elif id_.startswith("set:") and id_[4:] in eigen["sets"]:
+                    eigen["sets"][id_[4:]]["groep"] = ids.get(groep, "")
                 elif id_ in stekkers:
                     eigen["stekkers"][id_] = dict(eigen["stekkers"].get(id_, {}), groep=ids.get(groep, ""))
             eigen["groepen"] = nieuw
@@ -711,6 +1203,11 @@ class Kern:
             if soort == "hand":
                 self.cfg["verbruikers"]["hand"].pop(id_, None)
                 bewaar_config(self.config_pad, self.cfg)
+                self._zoek_beurten(opnieuw=True)
+            elif soort == "set":
+                if self.cfg["verbruikers"]["sets"].pop(id_, None):
+                    self._vergeet_set(id_)
+                    bewaar_config(self.config_pad, self.cfg)
             else:
                 self._schrijf()
                 self.opslag.wis_stekker(id_)
@@ -725,7 +1222,49 @@ class Kern:
             uit = self.opslag.totalen(soort, dag, laatste)
             uit["kosten"] = self._kosten(uit["van"], uit["tot"], laatste) if self._contract() else None
             uit["opbrengst"] = self._opbrengst(dag, laatste) if self._contract() else None
+            uit["totaal"]["eigen_pct"] = self._eigen_pct(uit["van"], uit["tot"], laatste)
             return uit if self.cfg["simulatie"] else self._vul_opwek_aan(uit)
+
+    @staticmethod
+    def _rendement(laatste):
+        """(rendement van de batterij, of het is gemeten)"""
+        op, af = ((laatste[1].get(t) if laatste else None) or 0 for t in ("geladen_kwh", "ontladen_kwh"))
+        # De batterij telt zelf al sinds de installatie; met weinig kWh zegt de verhouding nog niets.
+        gemeten = op >= 80 and 0.6 <= af / op <= 1
+        return round(af / op, 2) if gemeten else 0.85, gemeten
+
+    def _eigen_pct(self, van, tot, laatste):
+        """Welk deel van het huisverbruik tussen 'van' en 'tot' van de eigen zonnepanelen kwam, in procenten; None als dat niet is gemeten."""
+        begin = None if self.cfg["zon"]["geen"] else self.opslag.huis_vanaf()
+        if begin is None or tot <= begin:
+            return None
+        begin = max(begin, self.opslag.eerste_batterijstand() or 0) // KWARTIER * KWARTIER
+        vandaag, morgen = (grenzen("dag", datetime.fromtimestamp(time.time()).strftime("%Y-%m-%d"))[i] for i in (0, -1))
+        rendement = self._rendement(laatste)[0]
+        sleutel = (self.opslag, vandaag, begin, rendement)
+        if self.zelf_cache[0] != sleutel:
+            rijen = self.opslag.per_kwartier(begin, vandaag, laatste) if begin < vandaag else []
+            self.zelf_cache = (sleutel, zelf.eigen(rijen, rendement))
+        uren, voorraad = self.zelf_cache[1]
+        if tot > vandaag:
+            uren = {**uren, **zelf.eigen(self.opslag.per_kwartier(max(begin, vandaag), morgen, laatste), rendement, voorraad)[0]}
+        mee = [w for u, w in uren.items() if u + UUR > van and u < tot]
+        huis = sum(w[0] for w in mee)
+        return round(sum(w[1] for w in mee) / huis * 100) if huis >= 0.05 else None
+
+    def _slijtage(self):
+        """Euro per ontladen kWh, of None zolang prijs, laadcycli of capaciteit niet bekend zijn."""
+        cfg = self.cfg["slijtage"]
+        kwh = (self.accu.data or {}).get("capaciteit_kwh") if self.cfg["simulatie"] else cfg["capaciteit"]
+        kwh = kwh and int(kwh * 10 + 0.5) / 10.0  # reken met de capaciteit die in beeld staat, dan klopt de som
+        per = round(cfg["prijs"] / (cfg["cycli"] * kwh), 3) if cfg["prijs"] and cfg["cycli"] and kwh else None
+        return dict(cfg, capaciteit=kwh, per_kwh=per)
+
+    def zet_slijtage(self, prijs, cycli):
+        with self.slot:
+            self.cfg["slijtage"].update(prijs=prijs, cycli=cycli)
+            bewaar_config(self.config_pad, self.cfg)
+            return self._slijtage()
 
     def _opbrengst(self, dag, laatste):
         """Opbrengst van de batterij over de dag, week, maand, het kwartaal en het jaar rond 'dag', en wat er nu nog in zit."""
@@ -739,20 +1278,19 @@ class Kern:
         if prijs is None:
             return None
         begin = max(meting // UUR * UUR, prijs)
-        op, af = ((laatste[1].get(t) if laatste else None) or 0 for t in ("geladen_kwh", "ontladen_kwh"))
-        # De batterij telt zelf al sinds de installatie; met weinig kWh zegt de verhouding nog niets.
-        gemeten = op >= 80 and 0.6 <= af / op <= 1
-        rendement = round(af / op, 2) if gemeten else 0.85
+        rendement, gemeten = self._rendement(laatste)
+        verlies = self._omzetverlies()
         # Alles tot vandaag verandert bijna nooit: eens per uur opnieuw rekenen is genoeg.
-        sleutel = (self.opslag, vandaag, nu // UUR, begin, aantal, rendement, json.dumps(self._contract(), sort_keys=True))
+        sleutel = (self.opslag, vandaag, nu // UUR, begin, aantal, rendement, json.dumps(self._contract(), sort_keys=True), str([r.get("model") for r in self.omzet.values()]))
         if self.opbrengst_cache[0] != sleutel:
             uren = self.opslag.batterij_met_prijs(begin, vandaag, laatste) if begin < vandaag else []
-            self.opbrengst_cache = (sleutel, prijzen.opbrengst(self._contract(), uren, rendement))
+            self.opbrengst_cache = (sleutel, prijzen.opbrengst(self._contract(), uren, rendement, verlies=verlies))
         oud, voorraad = self.opbrengst_cache[1]
         uren = self.opslag.batterij_met_prijs(max(begin, vandaag), morgen, laatste)
-        nieuw, (kwh, waarde) = prijzen.opbrengst(self._contract(), uren, rendement, voorraad)
+        nieuw, (kwh, waarde) = prijzen.opbrengst(self._contract(), uren, rendement, voorraad, verlies)
         dagen = dict(oud, **nieuw)
-        uit = {"vanaf": begin, "rendement": rendement, "rendement_gemeten": gemeten, "voorraad_kwh": round(kwh, 3), "voorraad_kosten": round(waarde, 4)}
+        uit = {"vanaf": begin, "rendement": rendement, "rendement_gemeten": gemeten, "voorraad_kwh": round(kwh, 3), "voorraad_kosten": round(waarde, 4),
+               "slijtage": self._slijtage(), "omzet": {n: r["pct"] for n, r in self.omzet.items() if r.get("cellen")} or None}
         for soort in ("dag", "week", "maand", "kwartaal", "jaar"):
             randen = grenzen(soort, dag)
             van, tot = (datetime.fromtimestamp(t).strftime("%Y-%m-%d") for t in (randen[0], randen[-1]))
@@ -889,7 +1427,7 @@ class Kern:
             p1, b = self.cfg["p1"], self.cfg["batterij"]
             return {"versie": VERSIE, "bijwerkstatus": self.bijwerkstatus, "simulatie": self.cfg["simulatie"],
                     "p1": {"ip": p1["ip"], "api": p1["api"], "gekoppeld": bool(p1["ip"])},
-                    "meters": self.cfg["meters"],
+                    "bewaking": self._bewaking(), "slijtage": self._slijtage(), "meters": self.cfg["meters"],
                     "batterij": {"ip": b["ip"]}, "zon": {k: self.cfg["zon"][k] for k in ("ip", "geen", "aantal", "wp")},
                     "prijs": {k: self.cfg["prijs"][k] for k in self.cfg["prijs"] if k != "btw_pct"}}
 
@@ -897,6 +1435,26 @@ class Kern:
 def _nl(datum):
     j, m, d = datum.split("-")
     return "%d-%d-%s" % (int(d), int(m), j)
+
+
+def _eerder(soort, met, nu):
+    """(begin van de lopende periode, begin van de eerdere, hetzelfde moment in de eerdere); nu is een datetime."""
+    begin = nu.replace(hour=0, minute=0, second=0, microsecond=0)
+    if soort in ("dag", "week"):
+        if soort == "week":
+            begin -= timedelta(days=begin.weekday())
+        dagen = timedelta(days=1 if (soort, met) == ("dag", "gisteren") else 7)
+        toen, moment = begin - dagen, nu - dagen
+    elif soort in ("maand", "jaar"):
+        begin = begin.replace(day=1, month=begin.month if soort == "maand" else 1)
+        toen = (begin - timedelta(days=1)).replace(day=1, month=(begin - timedelta(days=1)).month if soort == "maand" else 1)
+        try:
+            moment = nu.replace(year=toen.year, month=toen.month if soort == "maand" else nu.month)
+        except ValueError:  # de 31e bestaat niet in elke maand, 29 februari niet in elk jaar
+            moment = begin if soort == "maand" else nu.replace(year=toen.year, month=3, day=1, hour=0, minute=0, second=0)
+    else:
+        raise ValueError("onbekende periode")
+    return tuple(int(d.timestamp()) for d in (begin, toen, moment))
 
 
 def _sleutel(soort, ts):

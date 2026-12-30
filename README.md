@@ -12,6 +12,7 @@ scherm wat je batterij, het stroomnet en je zonnepanelen doen, wat stroom per uu
 
 - **Alleen uitlezen.** De app stuurt de batterij en de omvormer nooit aan. De NextEnergy-app blijft gewoon werken.
 - **Zien waar je stroom heen gaat.** Per apparaat of groep, met stekkers uit Homebridge of met apparaten die je zelf invult.
+- **Een seintje als er iets niet klopt.** Bijvoorbeeld als een meter zwijgt of als het huis 's nachts meer verbruikt dan normaal.
 - **Eerdere jaren.** Vul je energierekeningen in en vergelijk je verbruik per kalenderjaar.
 - **Je metingen blijven thuis.** Geen cloud, geen account, geen Docker. Alleen voor de stroomprijzen is internet nodig, en daarbij gaat alleen een datum mee.
 - **Eerst proberen kan.** Zonder gekoppelde apparaten toont de app verzonnen cijfers.
@@ -76,6 +77,11 @@ binnen een minuut op de knop van de meter. Lukt dat niet, zet dan in de HomeWiza
 "Lokale API" aan en kies in het dashboard "Oude API (v1)".
 Weet je sinds wanneer je stroom- en gasmeter er hangen, vul die datum dan ook in. Hij staat daarna bij de meterstanden.
 
+**5. Slijtage, als je die wilt zien.** Vul bij Plug-in batterij in wat je batterij heeft gekost en hoeveel laadcycli de fabrikant opgeeft.
+Deze velden beginnen leeg, en dan laat de app geen slijtage zien.
+
+Is een apparaat gekoppeld, dan staat er "Gekoppeld", met het adres en de laatste meting. De velden en zoekknoppen komen terug na **Wijzigen**.
+
 ## Verbruikers
 
 Met de knop **Verbruikers** zie je waar je stroom heen gaat, per groep en per apparaat. **Nu** toont watt, de andere tabbladen tonen
@@ -100,6 +106,35 @@ Weet je het vermogen niet, kies dan **Vermogen nu meten**.
 De app deelt apparaten in op hun naam. Met **Indelen** pas je dat aan en maak je eigen groepen, hooguit acht. **Overig** is het gemeten
 huisverbruik min alle apparaten in de lijst. Staat dat onder nul, dan zijn je apparaten samen te hoog ingesteld. Heb je zonnepanelen die
 niet zijn gekoppeld, dan is je huisverbruik niet bekend en ontbreekt Overig.
+
+**Samen meten.** Stekkers die altijd tegelijk schakelen, zoals alle lampen in huis, verstoren elkaars meting. Zet ze daarom met **Samen meten**
+in een set. Gaat de hele set binnen een minuut aan of uit, dan meet de app het geheel. In de lijst staat de set als één regel. Staat maar een
+deel aan, dan verdeelt de app het totaal naar de watts die per stekker bekend zijn, en anders gelijk. Een set onder 15 W is te klein om te
+meten. Schakelen er twee sets, laat er dan minstens drie minuten tussen. Verandert de set van stekkers, dan begint het meten opnieuw.
+
+**Beurten.** Voor een koffiezetter, vaatwasser of wasmachine vul je in hoe vaak per dag of week het apparaat aan staat en hoeveel kWh een beurt
+kost, met één of twee tijdvensters. Het aantal is het totaal voor beide vensters samen. Met **Beurten in de nacht zelf herkennen** zoekt de app
+elke ochtend na 8:00 in het huisverbruik van de nacht: eerst een tijd ongeveer 2000 W, daarna minstens een half uur een klein vermogen. Eén keer
+verwarmen is meestal de wasmachine, twee keer de vaatwasser. Zo'n beurt telt met wat er echt is verbruikt. Klopt het apparaat niet, kies dan bij
+**Beurten bekijken** het goede; de app leert daarvan. Een beurt overdag, een koude was en een beurt die om 8:00 nog draait herkent de app niet.
+Gebruik je 's morgens vroeg een fornuis, voeg dat dan toe met die tijden, dan slaat de app het over.
+
+**Vergelijken.** Bij Vandaag, Week, Maand en Jaar kies je tussen Overzicht en Vergelijken. Vergelijken zet elke groep naast gisteren, dezelfde
+dag vorige week, of de vorige week, maand of het vorige jaar. Beide kanten zijn geteld tot hetzelfde moment, dus een halve dag staat naast een
+halve dag. Het kan pas als de hele eerdere periode is gemeten. Tot die tijd staat er vanaf welke dag het kan.
+
+## Aandachtspunten
+
+Klopt er iets niet, dan verschijnt naast de titel een knop met een oranje stip. Is alles in orde, dan is er geen knop. De app let hierop:
+
+- een meter geeft een paar minuten geen nieuwe cijfers (de omvormer alleen overdag en na een half uur), of meldt zelf een storing;
+- de zonnepanelen leverden een hele dag niets, terwijl de omvormer wel antwoordde;
+- het huis gebruikte tussen 2:00 en 5:00 uur minstens 30% en 40 W meer dan normaal. Normaal is het midden van de laatste 14 gemeten nachten.
+  Met **Dit is normaal** meldt de app dat verbruik niet meer;
+- de zonnepanelen leverden in een maand minder dan 60% van dezelfde maand een jaar eerder.
+
+Een aandachtspunt verdwijnt vanzelf als het is opgelost. Staat de batterij stil of laadt hij op een duur uur, dan is dat geen aandachtspunt:
+dat bepaalt NextEnergy. Bij Instellingen, bovenaan, staan de laatste meting van elke meter en vanaf wanneer elke controle werkt.
 
 ## Eerdere jaren
 
@@ -134,6 +169,15 @@ gebruikte. Neem met **Rekening toevoegen** van elke jaarafrekening de periode en
 - **Opbrengst batterij** laat zien wat goedkoop laden en duur ontladen heeft opgeleverd. Het bedrag is al verwerkt in de stroomkosten.
   Het verlies in de batterij is meegerekend, en stroom telt pas mee als je hem weer gebruikt. Laden met zonnestroom kost wat je anders
   voor terugleveren had gekregen.
+- **Slijtage** is de aanschafprijs van de batterij gedeeld door het aantal laadcycli maal de capaciteit, per ontladen kWh. De capaciteit geeft
+  de batterij zelf door. Je betaalt slijtage niet nu, dus de opbrengst op het hoofdscherm en je stroomkosten veranderen er niet door.
+- **Verlies bij omzetten.** De batterij geeft het vermogen van de cellen door (gelijkstroom). In huis komt iets minder aan, en laden kost iets
+  meer. Elke keer als de batterij start of stopt, vergelijkt de app de sprong met de P1-meter. Vanaf 20 vergelijkingen per richting die genoeg
+  op elkaar lijken, rekent de app met het verlies: als eigen regel bij Verbruikers en in Opbrengst batterij. Het totale huisverbruik verandert
+  niet, want het verlies zit daar al in. De stand staat op de pagina Batterijdetails.
+- **Huisverbruik, % eigen** is het deel van je huisverbruik dat van je eigen zonnepanelen kwam, direct of later uit de batterij. De app houdt per
+  kwartier bij hoeveel zonnestroom en hoeveel netstroom er in de batterij zit. Netstroom uit de batterij telt niet als eigen, en stroom die er
+  al in zat toen het meten begon ook niet.
 - **Zelf gebruikte zonnestroom** is de zonne-opwek min de teruglevering. Levert de batterij aan het net, dan valt dit iets te laag uit.
 - **Geschat** betekent dat de meting onderbroken was. Het totaal klopt met de tellers, de verdeling over uren of dagen is evenredig ingevuld.
 - **Kilowattuur over** is de capaciteit die de batterij doorgeeft maal het laadniveau. Het is een benadering.

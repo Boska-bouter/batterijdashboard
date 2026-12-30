@@ -6,9 +6,9 @@
 <title>Batterijdashboard</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M9 1 3 9h4l-1 6 6-8H8z' fill='%23257de0'/></svg>">
 <style>
-:root{color-scheme:light;--k0:#257de0;--kt0:#fff;--k1:#f47230;--kt1:#0b0b0b;--k2:#00b894;--kt2:#0b0b0b;--k3:#f2a600;--kt3:#0b0b0b;--k4:#ee7fac;--kt4:#0b0b0b;--k5:#008a17;--kt5:#fff;--k6:#6a4ce2;--kt6:#fff;--k7:#ec4647;--kt7:#fff;--kr:#b9b9b9;--ktr:#0b0b0b;--plane:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--ring:rgba(11,11,11,.10);
---afname:#257de0;--levering:#f47230;--accu:#00b894;--gas:#ee7fac;--zon:#f2a600;--huis:#6a4ce2;--ontl:#00705a;--ontl2:#00705a;--track:#d5f3ec;--muur:#f3efe6;--muur2:#dcd5c6;--dak:#6b7683;--dak2:#525c68;--deur:#2f6f73;--kozijn:#ffffff;--raam:#cfe0f0;--lijn:#8d9199;--paneel:#1b1e26;--paneel2:#6d7480;--mast:#5f6670;--accu2:#00806a;--glas:#ffffff38;--gras:#dfe9da;--warn:#fbb315;--crit:#dc3c3d;--good:#0aac23}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--k0:#338ced;--kt0:#0b0b0b;--k1:#e76624;--kt1:#0b0b0b;--k2:#00a888;--kt2:#0b0b0b;--k3:#d28e05;--kt3:#0b0b0b;--k4:#e24d8b;--kt4:#0b0b0b;--k5:#0aac23;--kt5:#0b0b0b;--k6:#9887ef;--kt6:#0b0b0b;--k7:#eb6263;--kt7:#0b0b0b;--kr:#5c5c5c;--ktr:#fff;--plane:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--ring:rgba(255,255,255,.10);
+:root{color-scheme:light;--k0:#257de0;--kt0:#fff;--k1:#f47230;--kt1:#0b0b0b;--k2:#00b894;--kt2:#0b0b0b;--k3:#f2a600;--kt3:#0b0b0b;--k4:#ee7fac;--kt4:#0b0b0b;--k5:#008a17;--kt5:#fff;--k6:#6a4ce2;--kt6:#fff;--k7:#ec4647;--kt7:#fff;--kr:#b9b9b9;--ktr:#0b0b0b;--plane:#dce9f8;--surface:#dce9f8;--ink:#191919;--ink2:#595959;--grid:#b6cce5;--axis:#8fabc9;--ring:#a9c1dc;
+--afname:#257de0;--levering:#f47230;--accu:#00b894;--gas:#ee7fac;--zon:#f2a600;--huis:#6a4ce2;--ontl:#00705a;--ontl2:#00705a;--track:#b9e4d9;--muur:#f3efe6;--muur2:#dcd5c6;--dak:#6b7683;--dak2:#525c68;--deur:#2f6f73;--kozijn:#ffffff;--raam:#cfe0f0;--lijn:#8d9199;--paneel:#1b1e26;--paneel2:#6d7480;--mast:#5f6670;--accu2:#00806a;--glas:#ffffff38;--gras:#dfe9da;--warn:#fbb315;--crit:#dc3c3d;--good:#0aac23}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--k0:#338ced;--kt0:#0b0b0b;--k1:#e76624;--kt1:#0b0b0b;--k2:#00a888;--kt2:#0b0b0b;--k3:#d28e05;--kt3:#0b0b0b;--k4:#e24d8b;--kt4:#0b0b0b;--k5:#0aac23;--kt5:#0b0b0b;--k6:#9887ef;--kt6:#0b0b0b;--k7:#eb6263;--kt7:#0b0b0b;--kr:#5c5c5c;--ktr:#fff;--plane:#142233;--surface:#142233;--ink:#efefef;--ink2:#a8b3c0;--grid:#2c4159;--axis:#4a637f;--ring:#36506c;
 --afname:#338ced;--levering:#e76624;--accu:#00a888;--gas:#e24d8b;--zon:#d28e05;--huis:#9887ef;--ontl:#00705a;--ontl2:#35c9ab;--track:#113a33;--muur:#4a4b4d;--muur2:#37383b;--dak:#39424d;--dak2:#262d36;--deur:#3d8a8f;--kozijn:#8f9296;--raam:#e9c46a;--lijn:#6f747c;--paneel:#0c0e13;--paneel2:#7d8592;--mast:#9aa1ab;--accu2:#35c9ab;--glas:#ffffff24;--gras:#1d2a1f}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--plane);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -16,9 +16,11 @@ main{max-width:2200px;margin:0 auto;padding:16px 20px 24px}
 /* Als app op het beginscherm: ruimte onder de statusbalk van de iPad of iPhone. */
 @media (display-mode:standalone){main{padding-top:32px}}
 header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
-h1{font-size:20px;margin:0;flex:1}
+h1{font-size:20px;margin:0;flex:0 1 auto;margin-right:auto}header.let h1{margin-right:0}header button{white-space:nowrap}
 h2{font-size:16px;margin:0}
 button,input,select{font:inherit;color:inherit}
+/* Safari op de iPad maakt een gewone keuzelijst lager dan een tekstveld en let niet op min-height. */
+select{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23808080' stroke-width='2'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 12px center!important;padding-right:32px!important;text-overflow:ellipsis}
 button{background:var(--surface);border:1px solid var(--axis);border-radius:8px;padding:8px 14px;min-height:42px;cursor:pointer}
 a.knop{display:inline-flex;align-items:center;border:1px solid var(--axis);border-radius:8px;padding:8px 14px;min-height:42px;color:inherit;text-decoration:none;background:var(--surface)}
 a.knop:hover,button:hover{border-color:var(--ink2)}
@@ -55,7 +57,7 @@ button.hoofd{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 .tot.metzon{grid-template-columns:repeat(4,1fr)}
 #dkaarten{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .tot .waarde{font-size:22px}
-.kosten{margin-bottom:12px}#kb{display:grid;grid-template-columns:1fr auto;gap:0 12px;border-top:1px solid var(--grid);margin-top:8px;padding-top:8px}#kb .label{grid-column:1/-1}#kb[hidden]{display:none}#odlg p,#odlg ul{margin:6px 0 0;font-size:14px;line-height:1.45}#odlg ul{padding-left:18px}#odlg h3{margin:16px 0 4px;font-size:15px}#odlg td:last-child{font-weight:600}.kosten h2{font-size:16px;margin:0 0 4px}.kosten .regels div{display:grid;grid-template-columns:1fr auto 104px;gap:12px;padding:3px 0}.kosten .regels span:nth-child(2){color:var(--ink2)}.kosten .regels span:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.kosten .regels div:last-child{border-top:1px solid var(--grid);margin-top:3px;padding-top:6px;font-weight:700}
+.kosten{margin-bottom:12px}#kb{display:grid;grid-template-columns:1fr auto;gap:0 12px;border-top:1px solid var(--grid);margin-top:8px;padding-top:8px}#kb .label{grid-column:1/-1}#kb[hidden]{display:none}#odlg p,#odlg ul{margin:6px 0 0;font-size:14px;line-height:1.45}#odlg ul{padding-left:18px}#odlg h3{margin:16px 0 4px;font-size:15px}#odlg td.op{font-weight:600}#or .over{border-top:1px solid var(--grid);margin-top:4px;padding-top:6px;font-weight:600}.kosten h2{font-size:16px;margin:0 0 4px}.kosten .regels div{display:grid;grid-template-columns:1fr auto 104px;gap:12px;padding:3px 0}.kosten .regels span:nth-child(2){color:var(--ink2)}.kosten .regels span:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.kosten .regels div:last-child{border-top:1px solid var(--grid);margin-top:3px;padding-top:6px;font-weight:700}
 .grafieken{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .breed{grid-column:1/-1}
 .kop{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;margin-bottom:8px}
@@ -99,7 +101,23 @@ dialog p{margin:6px 0 10px;font-size:14px;color:var(--ink2)}
 #jf{max-width:640px}#jf label{display:block;font-size:14px;margin:0 0 10px}#jf input,#jf select{display:block;width:100%;min-width:0;margin-top:4px;padding:8px 10px;border:1px solid var(--axis);border-radius:8px;background:var(--surface);min-height:42px}#jf .paar{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 @media (max-width:950px){header{gap:8px}header button{padding:8px 10px}#cijfers span,#opbr span{display:none}}
 .uitslag{font-size:14px;min-height:1.4em;margin-top:8px}
-@media (max-width:760px){.kosten #or div{grid-template-columns:1fr auto}#or span:first-child{grid-column:1/-1}header{flex-wrap:wrap}h1{flex-basis:100%}#cijfers span,#opbr span{display:none}#ot th,#ot td{padding:6px 4px;font-size:13px}#ot tr>:nth-child(2),#ot tr>:nth-child(3){display:none}main{padding-left:16px;padding-right:16px}.tot,.tot.metzon{grid-template-columns:1fr 1fr}.grafieken{grid-template-columns:1fr}.held{font-size:44px}.waarde{font-size:24px}.tabs{width:100%}.tabs button{flex:1;padding:8px 4px}.blader{flex-basis:100%}}
+/* Aandachtspunten: het knopje past in de hoogte van de titelbalk, zodat er niets verspringt als het verschijnt. */
+#let{border-color:var(--warn);display:inline-flex;align-items:center;gap:8px;font-size:15px;margin-right:auto}#let[hidden]{display:none}#let::before,.punt h3::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;background:var(--warn)}
+@media (max-width:1300px){#let span{display:none}}@media (max-width:950px){header #let{padding:8px 6px;gap:5px}h1{white-space:nowrap}}
+@media (min-width:1000px) and (max-width:1550px),(max-width:760px){.eigen i{display:none}}.eigen i{font-style:normal}
+/* Stekkers die samen schakelen. */
+#vs .sets{display:grid;grid-template-columns:300px minmax(0,1fr);gap:0 28px;margin-top:12px}.sl button{display:block;width:100%;text-align:left;margin-bottom:8px;padding:12px 14px}.sl button b{display:block;font-weight:600;overflow-wrap:anywhere}.sl small,.kol small{display:block;color:var(--ink2);font-size:13px}.sl button[aria-pressed=true]{border:2px solid var(--ink);padding:11px 13px}
+.kol{columns:2;column-gap:28px;margin-top:6px}.kol label{break-inside:avoid;display:flex;gap:12px;align-items:center;min-height:48px;border-top:1px solid var(--grid);font-size:15px}.kol input{width:22px;height:22px;flex:none;margin:0}.kol span{min-width:0;overflow-wrap:anywhere}.kol .weg{opacity:.5}
+#vf .drie{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 16px;align-items:end}#vf .vink{display:flex;gap:12px;align-items:flex-start;margin:4px 0 14px}#vf .vink input{width:22px;height:22px;min-height:0;flex:none;margin:0}.vink small{display:block;color:var(--ink2);font-size:13px;margin-top:2px}.br{display:grid;grid-template-columns:minmax(0,1fr) auto 170px;gap:14px;align-items:center;border-top:1px solid var(--grid);min-height:58px;font-size:14px}.br small{display:block;color:var(--ink2);font-size:13px}.br b{font-weight:500;font-variant-numeric:tabular-nums}.br select{min-height:42px;width:100%;padding:6px 10px;border:1px solid var(--axis);border-radius:8px;background:var(--surface)}#gin .let:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--warn);margin-right:7px}#gin p.let{margin-top:12px}@media (max-width:760px){.br{grid-template-columns:minmax(0,1fr) auto;padding:8px 0}.br select{grid-column:1/-1}}
+#vs .lb{display:block;font-size:14px;margin-bottom:12px;max-width:520px}.lb input,.lb select{display:block;width:100%;min-width:0;margin-top:4px;padding:8px 10px;border:1px solid var(--axis);border-radius:8px;background:var(--surface);min-height:42px}.twee{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}#vs .uit{border:1px solid var(--grid);border-radius:12px;padding:12px 14px;margin:14px 0}.uit b{font-weight:600}.uit p{margin:4px 0 0}
+@media (max-width:760px){#vs .sets{grid-template-columns:minmax(0,1fr)}.kol{columns:1}.sl{margin-bottom:12px}}
+.staat{display:flex;gap:12px;align-items:center;margin:10px 0}.staat[hidden]{display:none}.staat>i{flex:none;width:12px;height:12px;border-radius:50%;background:var(--kleur)}.staat>div{flex:1;min-width:0}.staat b{font-weight:600}.staat small{display:block;font-size:14px;color:var(--ink2)}
+.punt{border:1px solid var(--grid);border-radius:12px;padding:14px 16px;margin-top:12px}.punt h3{font-size:16px;margin:0;display:flex;gap:10px;align-items:center}.punt p{color:var(--ink);font-size:15px}
+/* Vergelijken: per groep een dikke staaf voor nu en een dunne voor eerder. */
+#vt .tabs{margin:0 0 0 auto}.vgkop .tabs{margin:0}.vgkop{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:2px 0 10px}.vgkop>div:first-child{flex:1 1 260px}.vgkop b{font-weight:600}
+.vg{display:grid;grid-template-columns:235px minmax(0,1fr) 92px 170px;gap:14px;align-items:center;width:100%;min-height:48px;padding:4px 0;border:0;border-top:1px solid var(--grid);border-radius:0;background:none;text-align:left}.vg>span:first-child{display:flex;gap:8px;align-items:center;font-weight:600;min-width:0}.vg u{display:block;height:14px;border-radius:0 4px 4px 0;min-width:2px}.vg u+u{height:7px;margin-top:3px;opacity:.4}.vg b{font-weight:600;text-align:right;white-space:nowrap}.vg em{font-style:normal;font-size:14px;text-align:right}
+@media (max-width:760px){.vg{grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:8px 0}.vg>span:nth-child(2){grid-column:1/-1;grid-row:2}.vg em{grid-column:1/-1;text-align:left;color:var(--ink2)}}
+@media (max-width:760px){.kosten #or div{grid-template-columns:1fr auto}#or span:first-child{grid-column:1/-1}header{flex-wrap:wrap}header:not(.let) h1{flex-basis:100%}header.let h1{flex:1 0 calc(100% - 90px)}#cijfers span,#opbr span{display:none}#let{margin:-7px 0;padding:8px 12px}#ot th,#ot td{padding:6px 4px;font-size:13px}#ot tr>:nth-child(2),#ot tr>:nth-child(3){display:none}main{padding-left:16px;padding-right:16px}.tot,.tot.metzon{grid-template-columns:1fr 1fr}.grafieken{grid-template-columns:1fr}.held{font-size:44px}.waarde{font-size:24px}.tabs{width:100%}.tabs button{flex:1;padding:8px 4px}.blader{flex-basis:100%}}
 /* Liggende tablet of computer: links nu en de totalen, rechts de grafieken. */
 @media (min-width:1000px) and (orientation:landscape){
 #hoofd:not([hidden]){display:grid;grid-template:auto 1fr auto auto auto/minmax(370px,35%) minmax(0,1fr);gap:0 16px}
@@ -140,7 +158,7 @@ header{margin-bottom:10px}header button{min-height:38px;padding:6px 14px}.meldin
 </head>
 <body>
 <main>
-<header><h1>Batterijdashboard</h1><button id="opbr" hidden>Opbrengst<span> batterij</span></button><button id="verbr">Verbruikers</button><button id="eerder">Eerdere jaren</button><button id="cijfers">Cijfers<span> als tabel</span></button><button id="open">Instellingen</button></header>
+<header><h1>Batterijdashboard</h1><button id="let" hidden></button><button id="opbr" hidden>Opbrengst<span> batterij</span></button><button id="verbr">Verbruikers</button><button id="eerder">Eerdere jaren</button><button id="cijfers">Cijfers<span> als tabel</span></button><button id="open">Instellingen</button></header>
 <div id="meldingen" aria-live="polite"></div>
 <div id="hoofd">
 <section class="nu" id="nu" aria-label="Nu">
@@ -186,55 +204,68 @@ header{margin-bottom:10px}header button{min-height:38px;padding:6px 14px}.meldin
   <div class="balk" style="margin:0 0 12px"><h2 id="vdlgt" style="flex:1">Verbruikers</h2><div class="tabs" id="vtabs" role="group" aria-label="Periode"><button data-s="nu">Nu</button><button data-s="dag">Vandaag</button><button data-s="week">Week</button><button data-s="maand">Maand</button><button data-s="jaar">Jaar</button></div><button id="vdicht">Sluiten</button></div>
   <div id="vlijst">
     <div id="vm"></div><div id="vt"></div><div id="vg"></div><div id="vr"></div>
-    <div class="rij" style="margin-top:12px"><button class="hoofd" id="vnieuw">Apparaat toevoegen</button><button id="vtabel" hidden>Cijfers als tabel</button><button id="vdeel" hidden>Indelen</button><button id="vkies" hidden>Stekkers kiezen</button><button id="vkoppel">Homebridge koppelen</button></div>
+    <div class="rij" style="margin-top:12px"><button class="hoofd" id="vnieuw">Apparaat toevoegen</button><button id="vtabel" hidden>Cijfers als tabel</button><button id="vdeel" hidden>Indelen</button><button id="vkies" hidden>Stekkers kiezen</button><button id="vsamen" hidden>Samen meten</button><button id="vkoppel">Homebridge koppelen</button></div>
     <p id="vn">Tik op een kaart om de apparaten te zien en te wijzigen. Van een stekker schat de app het vermogen: gaat hij aan of uit, dan kijkt de app hoeveel het huisverbruik verandert. Schakel een stekker daarvoor een paar keer, met steeds minstens drie minuten ertussen.</p>
   </div>
   <form id="vf" hidden></form>
   <form id="vk" hidden></form>
   <form id="vi" hidden></form>
+  <form id="vs" hidden></form>
   <form id="vh" hidden>
-    <h2>Homebridge koppelen</h2>
+    <h2>Homebridge</h2><div id="vhg0" hidden><div class="staat" id="vhs" hidden><i></i><div><b></b><small></small></div><button type="button">Wijzigen</button></div><div class="rij"><button type="button" id="vht0">Terug</button></div></div><div id="vhf">
     <p>De app leest alleen welke stekkers aan staan en schakelt niets. Het adres 127.0.0.1 is deze NAS zelf. In de Homebridge UI moet het bedienen van accessoires (insecure mode) aan staan. Maak bij voorkeur in Homebridge een aparte gebruiker voor deze app, zonder beheerdersrechten en zonder 2FA. Naam en wachtwoord worden op je NAS bewaard.</p>
     <label>Adres<input id="vhip" inputmode="decimal" value="127.0.0.1"></label><label>Poort<input id="vhp" inputmode="numeric" value="8581"></label>
     <label>Gebruikersnaam<input id="vhg" autocapitalize="none" autocorrect="off" autocomplete="off"></label><label>Wachtwoord<input id="vhw" type="password" autocomplete="off"></label>
-    <div class="rij"><button class="hoofd" id="vhk">Koppelen</button><button type="button" id="vht">Terug</button><button type="button" id="vhl">Ontkoppelen</button></div><div class="uitslag" id="vhu" aria-live="polite"></div>
+    <div class="rij"><button class="hoofd" id="vhk">Koppelen</button><button type="button" id="vht">Terug</button><button type="button" id="vhl">Ontkoppelen</button></div><div class="uitslag" id="vhu" aria-live="polite"></div></div>
   </form>
 </dialog>
 <dialog id="jdlg" aria-labelledby="jdlgt" style="width:min(1130px,calc(100vw - 24px))">
   <div class="balk" style="margin:0 0 6px"><h2 id="jdlgt" style="flex:1">Eerdere jaren</h2><button id="jdicht">Sluiten</button></div>
   <div id="jin" aria-live="polite"></div><form id="jf" hidden></form>
 </dialog>
+<dialog id="adlg" aria-labelledby="adlgt" style="width:min(720px,calc(100vw - 24px))">
+  <div class="balk" style="margin:0"><h2 id="adlgt" style="flex:1"></h2><button id="adicht">Sluiten</button></div><div id="ain"></div>
+</dialog>
 <dialog id="gdlg" aria-labelledby="gdlgt"><div class="balk" style="margin:0 0 4px"><h2 id="gdlgt" style="flex:1"></h2><button id="gdicht">Sluiten</button></div><div id="gin"></div></dialog>
 <dialog id="dlg" aria-labelledby="dlgt">
   <div class="balk" style="margin:0 0 12px"><h2 id="dlgt" style="flex:1">Instellingen</h2><button id="dicht">Sluiten</button></div>
-  <section><h2>HomeWizard P1-meter</h2>
+  <section id="mw" hidden><h2>Meters en waarschuwingen</h2><p>De laatste meting van elke meter.</p><div id="mwm"></div>
+    <p style="margin-top:16px">Hier let de app op.</p><div id="mww"></div>
+    <p>Staat de batterij stil, dan krijg je geen waarschuwing. NextEnergy kiest wanneer hij laadt en laat hem soms met opzet wachten.</p></section>
+  <section><h2>HomeWizard P1-meter</h2><div class="staat" id="p1s" hidden><i></i><div><b></b><small></small></div><button type="button">Wijzigen</button></div><div id="p1f">
     <p>Vul het IP-adres in, kies Koppelen en druk daarna binnen een minuut op de knop van de meter.</p>
     <div class="rij"><input id="p1ip" inputmode="decimal" placeholder="192.168.1.50" aria-label="IP-adres P1-meter">
-    <select id="p1api" aria-label="API-versie"><option value="v2">Met knop (v2)</option><option value="v1">Oude API (v1)</option></select><button class="hoofd" id="p1k">Koppelen</button></div>
+    <select id="p1api" aria-label="API-versie"><option value="v2">Met knop (v2)</option><option value="v1">Oude API (v1)</option></select><button class="hoofd" id="p1k">Koppelen</button><button type="button" id="p1a" hidden>Annuleren</button></div>
+    <p>Heb je een andere P1-dongle, bijvoorbeeld van NextEnergy? Laat de NAS dan kijken of die lokaal gegevens geeft. Er wordt alleen gelezen.</p>
+    <button id="pz">Zoek P1-meter</button><div class="uitslag" id="pu" aria-live="polite"></div><div class="rol"><table id="pl" style="font-size:13px"></table></div></div>
     <div class="uitslag" id="p1u" aria-live="polite"></div>
     <p>Sinds wanneer hangen je stroommeter en gasmeter er? Die datum staat bij de meterstanden. Laat het leeg als je het niet weet.</p>
-    <div class="rij"><input id="msd" inputmode="numeric" maxlength="10" placeholder="15-6-2024" autocomplete="off" aria-label="Datum waarop de meters zijn geplaatst"><button id="msk">Datum opslaan</button></div><div class="uitslag" id="msu" aria-live="polite"></div>
-    <p>Heb je een andere P1-dongle, bijvoorbeeld van NextEnergy? Laat de NAS dan kijken of die lokaal gegevens geeft. Er wordt alleen gelezen.</p>
-    <button id="pz">Zoek P1-meter</button><div class="uitslag" id="pu" aria-live="polite"></div><div class="rol"><table id="pl" style="font-size:13px"></table></div></section>
+    <div class="rij"><input id="msd" inputmode="numeric" maxlength="10" placeholder="15-6-2024" autocomplete="off" aria-label="Datum waarop de meters zijn geplaatst"><button id="msk">Datum opslaan</button></div><div class="uitslag" id="msu" aria-live="polite"></div></section>
   <section><h2>Plug-in batterij (MQ2200)</h2>
+<div class="staat" id="bs" hidden><i></i><div><b></b><small></small></div><button type="button">Wijzigen</button></div><div id="bf">
     <p>Weet je het IP-adres niet, laat de NAS dan zoeken. De app leest alleen uit en past niets aan.</p>
     <button id="bz" style="margin-bottom:8px">Zoek batterij</button><div id="bl"></div>
-    <div class="rij"><input id="bip" inputmode="decimal" placeholder="192.168.1.51" aria-label="IP-adres batterij"><button class="hoofd" id="bk">Verbinden</button></div>
-    <div class="uitslag" id="bu" aria-live="polite"></div></section>
+    <div class="rij"><input id="bip" inputmode="decimal" placeholder="192.168.1.51" aria-label="IP-adres batterij"><button class="hoofd" id="bk">Verbinden</button><button type="button" id="ba" hidden>Annuleren</button></div></div>
+    <div class="uitslag" id="bu" aria-live="polite"></div>
+    <p>Vul in wat je batterij heeft gekost, met alle extra units erbij, en hoeveel laadcycli de fabrikant opgeeft. Dan laat Opbrengst batterij ook de slijtage zien. Laat het leeg als je dat niet wilt.</p>
+    <div class="rij" style="flex-wrap:nowrap;margin-bottom:8px"><label for="slp" style="flex:1 1 180px;align-self:center">Aanschafprijs in euro</label><input id="slp" inputmode="decimal" autocomplete="off" style="flex:0 0 120px"></div>
+    <div class="rij" style="flex-wrap:nowrap;margin-bottom:8px"><label for="slc" style="flex:1 1 180px;align-self:center">Aantal laadcycli</label><input id="slc" inputmode="numeric" autocomplete="off" style="flex:0 0 120px"></div>
+    <button class="hoofd" id="slk">Opslaan</button><div class="uitslag" id="slu" aria-live="polite"></div></section>
   <section><h2>Zonnepanelen</h2>
     <div class="rij"><select id="zh" style="flex-basis:220px" aria-label="Heb je zonnepanelen?"><option value="ja">Ik heb zonnepanelen</option><option value="nee">Ik heb geen zonnepanelen</option></select>
     <input id="zaantal" inputmode="numeric" placeholder="Aantal panelen" aria-label="Aantal panelen"><input id="zwp" inputmode="numeric" placeholder="Wp per paneel" aria-label="Wattpiek per paneel"><button class="hoofd" id="zhk">Opslaan</button></div>
     <div class="uitslag" id="zhu" aria-live="polite"></div></section>
   <section id="zse"><h2>SolarEdge-omvormer</h2>
     <p>Alleen een omvormer van SolarEdge is te koppelen. Bij een ander merk werkt de rest gewoon, maar zie je overdag "Huis min zon" in plaats van je echte huisverbruik.</p>
+<div class="staat" id="zs" hidden><i></i><div><b></b><small></small></div><button type="button">Wijzigen</button></div><div id="zf">
     <p>Zet eerst op de omvormer <b>Modbus TCP</b> aan, want dat staat standaard uit. De app leest alleen uit en past niets aan.</p>
     <button id="zz" style="margin-bottom:8px">Zoek zonnepanelen</button><div id="zl"></div>
-    <div class="rij"><input id="zip" inputmode="decimal" placeholder="192.168.1.52" aria-label="IP-adres omvormer"><button class="hoofd" id="zk">Verbinden</button></div>
+    <div class="rij"><input id="zip" inputmode="decimal" placeholder="192.168.1.52" aria-label="IP-adres omvormer"><button class="hoofd" id="zk">Verbinden</button><button type="button" id="za" hidden>Annuleren</button></div></div>
     <div class="uitslag" id="zu" aria-live="polite"></div>
-    <div id="zb" hidden><p>De app telt je zonne-opwek pas vanaf het koppelen. Neem de cijfers onder "Geproduceerde energie" één keer over uit de SolarEdge-app. Daarna telt de app zelf verder, ook in een nieuwe maand en een nieuw jaar.</p>
+    <div id="zb" hidden><div class="staat" id="zos" hidden><i></i><div><b></b><small></small></div><button type="button">Wijzigen</button></div><div id="zof"><p>De app telt je zonne-opwek pas vanaf het koppelen. Neem de cijfers onder "Geproduceerde energie" één keer over uit de SolarEdge-app. Daarna telt de app zelf verder, ook in een nieuwe maand en een nieuw jaar.</p>
     <div class="rij" id="zbm" style="margin-bottom:8px;flex-wrap:nowrap"><label for="zm" style="flex:0 0 90px;align-self:center">Deze maand</label><input id="zm" inputmode="decimal" placeholder="42,5"><select id="zme" aria-label="Eenheid deze maand" style="flex:0 0 90px"><option>kWh</option><option>MWh</option></select></div>
     <div class="rij" id="zbj" style="margin-bottom:8px;flex-wrap:nowrap"><label for="zj" style="flex:0 0 90px;align-self:center">Dit jaar</label><input id="zj" inputmode="decimal" placeholder="1,8"><select id="zje" aria-label="Eenheid dit jaar" style="flex:0 0 90px"><option>MWh</option><option>kWh</option></select></div>
-    <button class="hoofd" id="zbk">Opslaan</button><div class="uitslag" id="zbu" aria-live="polite"></div></div></section>
+    <button class="hoofd" id="zbk">Opslaan</button><div class="uitslag" id="zbu" aria-live="polite"></div></div></div></section>
   <section id="sprijs"><h2>Stroomprijs</h2>
     <p>De app haalt elke dag de beursprijs per uur op, met 21% btw. Daar komen de inkoopvergoeding en energiebelasting bij. De vaste bedragen staan los van de uurprijs. Alles is inclusief btw. Je vindt de bedragen op je contract of je jaarafrekening; de energiebelasting is landelijk en staat al ingevuld. Kijk alles na in januari en als je contract verandert.</p>
     <div id="prv"></div><button class="hoofd" id="prk">Opslaan</button><div class="uitslag" id="pru" aria-live="polite"></div></section>
@@ -246,7 +277,7 @@ header{margin-bottom:10px}header button{min-height:38px;padding:6px 14px}.meldin
 <script>
 (()=>{ // eigen ruimte, zodat een nieuwe versie deze pagina ter plekke kan aflossen (zie losAf)
 "use strict";
-const PAGINA="1.3.0"; // gelijk aan VERSIE in energie/__init__.py; een test bewaakt dit
+const PAGINA="1.4.0"; // gelijk aan VERSIE in energie/__init__.py; een test bewaakt dit
 const $=id=>document.getElementById(id);
 const nl=(v,d=0)=>v==null?"–":(Math.abs(v)<.5*10**-d?0:v).toLocaleString("nl-NL",{minimumFractionDigits:d,maximumFractionDigits:d});
 const W=v=>v==null?"–":nl(v)+" W", kWh=v=>v==null?"–":nl(v,Math.abs(v)<100?2:0)+" kWh", eur=v=>v==null?"–":(v<=-.005?"-":"")+"€\u00a0"+nl(Math.abs(v),2), m3=v=>v==null?"–":nl(v,Math.abs(v)<10?2:1)+" m³";
@@ -299,7 +330,7 @@ async function ververs(){
   const {p1,batterij:b,zon:z}=live;
   if(live.versie!=PAGINA){
     // Na het bijwerken is de pagina ouder dan de app: zelf aflossen. Pas melden als dat een minuut niet lukt.
-    if(!$("dlg").open&&!$("tdlg").open&&!$("odlg").open&&!$("vdlg").open&&!$("jdlg").open&&await losAf(live.versie))return;
+    if(!document.querySelector("dialog[open]")&&await losAf(live.versie))return;
     anders=anders||Date.now();
     if(Date.now()-anders>60000) m.push(melding("Op de NAS draait "+(live.versie?"versie "+live.versie:"een oudere versie")+", maar deze pagina is versie "+PAGINA+". Sluit de app en open hem opnieuw. Helpt dat niet, voer de taak in de Taakplanner dan opnieuw uit.","var(--crit)"));
   }
@@ -309,15 +340,25 @@ async function ververs(){
   if(!p1.ingesteld) m.push(melding("De P1-meter is nog niet gekoppeld."));
   if(!b.ingesteld) m.push(melding("De batterij is nog niet verbonden."));
   if(p1.via_batterij&&!p1.richting_bevestigd) m.push(melding("De app controleert nog of je stroom afneemt of teruglevert. Tot deze melding verdwijnt, kan dat hieronder omgekeerd staan."));
-  if(p1.fout) m.push(melding(p1.fout,"var(--crit)"));
   if(live.contract_invullen&&!live.simulatie) m.push(melding("Vul bij Instellingen de bedragen van je energiecontract in. Dan zie je ook je stroomprijs, je stroomkosten en de opbrengst van de batterij."));
-  if(b.fout) m.push(melding(b.fout,"var(--crit)"));
-  if(z&&z.data&&z.data.storing) m.push(melding("De omvormer van je zonnepanelen meldt een storing.","var(--crit)"));
-  if(b.data&&(b.data.storingen||[]).length) m.push(melding("Batterij meldt: "+b.data.storingen.join(", "),"var(--crit)"));
   if(b.data&&!b.richting_bevestigd&&Math.abs(b.data.vermogen_w)>=15) m.push(melding("De app controleert nog of de batterij laadt of ontlaadt. Tot deze melding verdwijnt, kan dat hieronder omgekeerd staan."));
   const mt=$("meldingen").offsetHeight;$("meldingen").replaceChildren(...m);if($("meldingen").offsetHeight!=mt)teken();
-  toonNu(p1.data,b.data,z&&z.data);
+  toonNu(p1.data,b.data,z&&z.data);toonLet();if($("dlg").open){toonMeters();toonStaat()}
 }
+/* Aandachtspunten staan achter een knopje naast de titel, zodat er niets verspringt. */
+let letoud="";
+function toonLet(){
+  const l=live&&live.aandacht||[],n=l.length,k=$("let"),tekst=n+" "+(n==1?"aandachtspunt":"aandachtspunten"),nu=JSON.stringify(l);
+  if(k.hidden!=!n){k.hidden=!n;document.querySelector("header").classList.toggle("let",!!n)}
+  if(nu==letoud)return;letoud=nu;k.replaceChildren(String(n),maak("span",tekst.slice(String(n).length+1)));k.setAttribute("aria-label",tekst);
+  $("adlgt").textContent=n?tekst:"Geen aandachtspunten";
+  $("ain").replaceChildren(...l.map(p=>{
+    const d=maak("div",null,"punt"),r=maak("div",null,"rij"),u=maak("div",null,"uitslag"),knop=(t,f,klas)=>{const b=maak("button",t,klas);b.onclick=()=>f(b);r.append(b)};
+    const weg=(b,normaal)=>koppel(b,u,async()=>{await api("/api/aandacht",{id:p.id,normaal});letoud="";await ververs();return""},false);
+    d.append(maak("h3",p.titel),...p.tekst.map(t=>maak("p",t)));u.style.cssText="min-height:0;margin:0";
+    if(p.groepnaam){const e=maak("p","Het verschil zit bij ");e.append(maak("b",p.groepnaam),"."+(p.erbij?" "+p.erbij:""));d.append(e);knop("Bekijk "+p.groepnaam,()=>{$("adlg").close();vopenen("dag",p.groep)},"hoofd")}
+    p.normaal?knop("Dit is normaal",b=>weg(b,true)):knop("Een dag niet melden",b=>weg(b,false));
+    d.append(r,u);return d}),maak("p",n?"Een aandachtspunt verdwijnt vanzelf als het is opgelost.":"Alles is opgelost."))}
 function toonNu(p,b,z){
   const mz=!!(live&&live.zon&&live.zon.ingesteld),mb=!live||live.batterij.ingesteld;
   const n=p&&p.net_w;
@@ -426,7 +467,7 @@ const kijk=new ResizeObserver(()=>tekenHuis());kijk.observe($("nu"));kijk.observ
 
 /* ---------- opbrengst van de batterij ---------- */
 function toonOpbrengst(t){
-  const o=t.opbrengst,cent=x=>Math.round(x*100)/100,winst=x=>cent(x.bespaard-x.kosten),dg=ts=>datum(ts,{day:"numeric",month:"long"}),per=x=>eur(x)+" per kWh";
+  const o=t.opbrengst,cent=x=>Math.round(x*100)/100,winst=x=>cent(x.bespaard-x.kosten),sl=o&&o.slijtage&&o.slijtage.per_kwh,slijt=x=>cent(cent(x.geteld)*sl),dg=ts=>datum(ts,{day:"numeric",month:"long"}),per=x=>eur(x)+" per kWh";
   $("opbr").hidden=!o;$("kb").hidden=!o||!o[t.soort];
   if(!o)return;
   const p=o[t.soort],later=o.vanaf>t.van;
@@ -446,17 +487,18 @@ function toonOpbrengst(t){
     u="Laden kostte gemiddeld €\u00a0"+nl(laad,d+1)+" per kWh. Door het verlies wordt dat €\u00a0"+nl(laad,d+1)+" ÷ "+pct+" = "+geld(q[1])+" voor elke kWh die er weer uitkomt."+(winst(p)<0?" Het prijsverschil was te klein om dat verlies goed te maken.":"")+(goed?"":" De prijzen per kWh zijn afgerond.");
   }else if(p)u=p.geladen>=.05?"Er is alleen geladen, niet ontladen. De opbrengst komt pas als je deze stroom gebruikt.":"De batterij is in deze periode niet gebruikt.";
   if(p&&p.ontladen-p.geteld>=.05)u+=" Van "+kWh(p.ontladen-p.geteld)+" ontladen stroom is de laadprijs niet bekend. Die telt niet mee.";
-  $("or").replaceChildren(...(p?[["Ontladen: zoveel had deze stroom anders gekost",som[0],eur(cent(p.bespaard))],["Laden, met "+pct+" rendement",som[1],eur(winst(p)-cent(p.bespaard))],["Opbrengst",som[2],eur(winst(p))]]:[]).map(regel));
+  $("or").replaceChildren(...(p?[["Ontladen: zoveel had deze stroom anders gekost",som[0],eur(cent(p.bespaard))],["Laden, met "+pct+" rendement",som[1],eur(winst(p)-cent(p.bespaard))],["Opbrengst",som[2],eur(winst(p))],...(sl?[["Slijtage",nl(cent(p.geteld),2)+" kWh × €\u00a0"+nl(sl,3),eur(-slijt(p))],["Over na slijtage","",eur(cent(winst(p)-slijt(p)))]]:[])]:[]).map((x,i)=>{const d=regel(x);if(sl&&i==2)d.className="over";return d}));
   $("ou").textContent=u;
   const tb=$("ot");tb.replaceChildren();
-  const rij=(c,e)=>{const r=tb.insertRow();c.forEach(x=>{const d=document.createElement(e);d.textContent=x;r.append(d)})};
-  rij(["Periode","Geladen","Verloren","Ontladen","Opbrengst"],"th");
+  const rij=(c,e)=>{const r=tb.insertRow();c.forEach((x,i)=>{const d=document.createElement(e);d.textContent=x;if(i==(sl?6:4))d.className="op";r.append(d)})};
+  rij(["Periode","Geladen","Verloren","Ontladen","Opbrengst",...(sl?["Slijtage","Over"]:[])],"th");
   for(const [s,x] of ["dag","week","maand","kwartaal","jaar"].map(s=>[s,o[s]]))if(x)
-    rij([s=="dag"?datum(x.van,{weekday:"long",day:"numeric",month:"long"}):s=="week"?"Week van "+dg(x.van):s=="maand"?datum(x.van,{month:"long",year:"numeric"}):s=="kwartaal"?kwartaal(x.van):datum(x.van,{year:"numeric"}),nl(x.geladen,1)+" kWh",nl(x.geladen*(1-o.rendement),1)+" kWh",nl(x.ontladen,1)+" kWh",eur(winst(x))],"td");
+    rij([s=="dag"?datum(x.van,{weekday:"long",day:"numeric",month:"long"}):s=="week"?"Week van "+dg(x.van):s=="maand"?datum(x.van,{month:"long",year:"numeric"}):s=="kwartaal"?kwartaal(x.van):datum(x.van,{year:"numeric"}),nl(x.geladen,1)+" kWh",nl(x.geladen*(1-o.rendement),1)+" kWh",nl(x.ontladen,1)+" kWh",eur(winst(x)),...(sl?[eur(-slijt(x)),eur(cent(winst(x)-slijt(x)))]:[])],"td");
   const nu=laatste&&laatste.pr?laatste.pr.nu:null,k=o.voorraad_kwh,g=k>=.05?o.voorraad_kosten/k:null;
-  $("ov").textContent=g==null?"Er zit nu geen stroom in waarvan de laadprijs bekend is.":"Er zit nog "+kWh(k)+" bruikbare stroom in waarvan de laadprijs bekend is. Die heeft "+eur(o.voorraad_kosten)+" gekost. Ontladen levert dus iets op zolang de stroomprijs hoger is dan "+per(g)+"."+(nu==null?"":" De prijs is nu "+eur(nu)+".");
-  $("oh").replaceChildren(...["Het bedrag is al verwerkt in je stroomkosten: je hoefde minder dure stroom te kopen. Tel het er dus niet nog eens bij op.",
+  $("ov").textContent=g==null?"Er zit nu geen stroom in waarvan de laadprijs bekend is.":"Er zit nog "+kWh(k)+" bruikbare stroom in waarvan de laadprijs bekend is. Die heeft "+eur(o.voorraad_kosten)+" gekost. "+(sl?"Met de slijtage erbij levert ontladen iets op zolang de stroomprijs hoger is dan "+per(g+sl):"Ontladen levert dus iets op zolang de stroomprijs hoger is dan "+per(g))+"."+(nu==null?"":" De prijs is nu "+eur(nu)+".");
+  $("oh").replaceChildren(...[...(sl?["Slijtage is een schatting: €\u00a0"+nl(o.slijtage.prijs)+" gedeeld door "+nl(o.slijtage.cycli)+" laadcycli van "+nl(o.slijtage.capaciteit,1)+" kWh is ongeveer "+nl(sl*100,sl*1000%10?1:0)+" cent per ontladen kWh. Je betaalt dat niet nu. Het is het deel van de aanschafprijs dat je met deze stroom verbruikt."]:[]),"Het bedrag is al verwerkt in je stroomkosten: je hoefde minder dure stroom te kopen. Tel het er dus niet nog eens bij op.",
     "Van elke kWh die je laadt, komt ongeveer "+nl(o.rendement,2)+" kWh er weer uit. "+(o.rendement_gemeten?"Dat blijkt uit de tellers van je batterij.":"Dat is een schatting, tot je batterij genoeg heeft geladen om het te meten."),
+     ...(o.omzet?["Bij het omzetten tussen batterij en huis gaat ook stroom verloren: "+[o.omzet.ontladen!=null&&"ongeveer "+nl(o.omzet.ontladen,1)+"% bij ontladen",o.omzet.laden!=null&&"ongeveer "+nl(o.omzet.laden,1)+"% bij laden"].filter(Boolean).join(" en ")+". Dat is al van de opbrengst afgetrokken."]:[]),
     "Laden van het net telt tegen de totaalprijs van dat uur. Laden met zonnestroom kost wat je anders voor terugleveren had gekregen.",
     "Stroom die nog in de batterij zit, telt pas mee als je hem gebruikt. Op een dag met alleen laden is de opbrengst daarom € 0,00.",
     "De app telt vanaf "+datum(o.vanaf,{day:"numeric",month:"long",year:"numeric"})+". Daarvoor zijn er geen metingen met prijzen."].map(x=>{const l=document.createElement("li");l.textContent=x;return l}))}
@@ -484,7 +526,8 @@ function toonZon(){
   if(!zonov)return;const k=$("zono"),v=x=>x==null?"–":nl(x,x<100?1:0)+" kWh",mist=[];
   k.replaceChildren(...[["Deze maand",zonov.maand],["Dit jaar",zonov.jaar],...(zonov.totaal==null?[]:[["Sinds plaatsing",{kwh:zonov.totaal}]])].map(([n,z])=>{const d=document.createElement("div"),s=document.createElement("span"),b=document.createElement("b");d.className="feit";d.style.cssText="flex-wrap:wrap;gap:0 6px";s.textContent=n;b.textContent=v(z.kwh);d.append(s,b);if(z.onvolledig&&!z.aangevuld)mist.push(z);return d}));
   if(mist.length){const p=document.createElement("div"),b=document.createElement("button");p.className="label";p.textContent="Geteld vanaf "+datum(mist[0].vanaf,{day:"numeric",month:"long"})+".";b.textContent="Aanvullen";b.style.marginTop="8px";b.onclick=()=>openInst("zb");k.append(p,b)}
-  $("zb").hidden=!(zonov.maand.onvolledig||zonov.jaar.onvolledig);$("zbm").hidden=!zonov.maand.onvolledig;$("zbj").hidden=!zonov.jaar.onvolledig}
+  $("zb").hidden=!(zonov.maand.onvolledig||zonov.jaar.onvolledig);$("zbm").hidden=!zonov.maand.onvolledig;$("zbj").hidden=!zonov.jaar.onvolledig;
+  const klaar=[zonov.maand,zonov.jaar].every(z=>!z.onvolledig||z.aangevuld)&&!wijzig.zo;staat("zo",klaar,true,"Van vóór het koppelen. De app telt nu zelf verder.","Zonne-opwek is ingevuld");$("zof").hidden=klaar}
 async function laadZon(){if(!(live&&live.zon&&live.zon.ingesteld)||live.bezig){$("zb").hidden=true;return}try{zonov=await api("/api/zon");toonZon()}catch(e){}}
 function getal(id,eenheid){
   let t=$(id).value.replace(/\s|kwh|mwh/gi,"");if(!t||$(id).parentNode.hidden)return null;const m=$(eenheid).value=="MWh";
@@ -498,6 +541,14 @@ function feiten(titel,rijen,noot){
   const k=document.createElement("div");k.className="kaart";const h=document.createElement("h2");h.textContent=titel;h.style.marginBottom="8px";k.append(h);
   rijen.forEach(([l,w])=>{const d=document.createElement("div"),s=document.createElement("span"),b=document.createElement("b");d.className="feit";s.textContent=l;b.textContent=w==null?"Niet doorgegeven":w;if(w==null)b.style.cssText="font-weight:400;color:var(--ink2)";d.append(s,b);k.append(d)});
   [noot].flat().filter(Boolean).forEach(t=>{const p=document.createElement("p");p.className="noot";p.textContent=t;k.append(p)});return k}
+/* Van gelijkstroom in de cellen naar wisselstroom in huis, en terug. */
+function omzetkaart(o){
+  const c=o.cellen_w,h=o.huis_w,af=o.ontladen,op=o.laden,laadt=c>=15,rust=c!=null&&Math.abs(c)<15,klaar=af.pct!=null&&op.pct!=null,keer=x=>x.pct!=null?"ongeveer "+nl(x.pct,1)+"%":x.keren<o.nodig?x.keren+" van de "+o.nodig+" keer":"lopen nog uiteen",
+    nu=c==null?[["Vermogen nu",null]]:rust?[["De batterij nu","in rust"]]:laadt?[["Uit het huis naar de batterij",h==null?"nog niet bekend":W(h)],["Daarvan komt in de cellen",W(c)]]:[["De batterij geeft nu af",W(-c)],["Daarvan komt in huis aan",h==null?"nog niet bekend":W(-h)]];
+  if(!rust&&c!=null&&h!=null)nu.push(["Verlies nu",W(Math.abs(h-c))]);
+  return feiten("Verlies bij omzetten",[...nu,[af.pct!=null?"Verlies bij ontladen":"Vergeleken bij ontladen",keer(af)],[op.pct!=null?"Verlies bij laden":"Vergeleken bij laden",keer(op)],...(af.pct!=null||op.pct!=null?[["Vergeleken met de P1-meter",(af.keren+op.keren)+" keer, op "+Math.max(af.marge||0,op.marge||0)+" W na"]]:[])],
+    [klaar||af.pct!=null||op.pct!=null?"De batterij werkt met gelijkstroom en je huis met wisselstroom. Bij het omzetten gaat een beetje stroom verloren als warmte. Bij Verbruikers staat dit verlies apart, bij Opwekken/leveren stroom.":"",
+     klaar?"":"Elke keer als de batterij start of stopt, vergelijkt de app de sprong met je P1-meter. "+(af.pct==null&&op.pct==null?"Tot er genoeg metingen zijn die op elkaar lijken, verandert er niets aan je cijfers.":"Voor "+(af.pct==null?"ontladen":"laden")+" zijn er nog niet genoeg metingen die op elkaar lijken.")])}
 async function laadDetails(){
   let r;try{r=await api("/api/batterij")}catch(e){$("dmeld").replaceChildren(melding(e.fout||"Geen verbinding met de NAS.","var(--crit)"));return}
   $("dmeld").replaceChildren(...(r.ingesteld?[]:[melding("Verbind eerst de batterij bij Instellingen.")]));
@@ -509,6 +560,7 @@ async function laadDetails(){
       ["Rendement",d.rendement!=null?"ongeveer "+nl(d.rendement)+"%":d.rendement_vanaf_kwh!=null&&d.geladen_kwh<d.rendement_vanaf_kwh?"Nog te vroeg":null],["Volledige laadbeurten (schatting)",met(d.cycli,v=>nl(v))]],
       [d.rendement==null&&d.rendement_vanaf_kwh!=null&&d.geladen_kwh<d.rendement_vanaf_kwh?"Het rendement verschijnt zodra er ongeveer "+nl(d.rendement_vanaf_kwh)+" kWh is geladen. Eerder is het te onnauwkeurig.":d.rendement!=null?"Van elke 100 kWh die je laadt, krijg je ongeveer "+nl(d.rendement)+" kWh terug. De rest gaat verloren, vooral als warmte.":"",
        d.cycli!=null?"Laadbeurten: "+nl(d.ontladen_kwh)+" kWh ontladen, gedeeld door de capaciteit van "+k1(d.capaciteit_kwh)+", is ongeveer "+nl(d.cycli)+" keer helemaal vol en weer leeg. Twee keer half telt dus als één keer. Het is een schatting, omdat de capaciteit in de loop van de tijd verandert.":""]),
+    ...(r.omzet?[omzetkaart(r.omzet)]:[]),
     feiten("Slijtage",[["Capaciteit nu",met(d.capaciteit_kwh,k1)],["Capaciteit nieuw",met(d.ontwerp_kwh,k1)],["Overgebleven capaciteit",met(d.capaciteit_pct,v=>nl(v)+"%")],["Gezondheid volgens de batterij zelf",met(d.conditie,v=>nl(v)+"%")],["Aantal batterijmodules",met(d.modules,v=>nl(v))],["Softwareversie van de batterij",d.bms_versie]],"Een batterij kan met de jaren steeds minder stroom opslaan. Hier zie je hoeveel er nog over is."),
     feiten("Cellen",[["Laadniveau tijdens deze meting",met(d.soc,v=>nl(v)+"%")],["Hoogste celspanning",met(d.cel_max_mv,v=>nl(v)+" mV")],["Laagste celspanning",met(d.cel_min_mv,v=>nl(v)+" mV")],["Verschil in celspanning",met(d.cel_verschil_mv,v=>nl(v)+" mV")],["Hoogste temperatuur",met(d.temperatuur_max,gr)],["Laagste temperatuur",met(d.temperatuur_min,gr)],["Verschil in temperatuur",met(d.temperatuur_verschil,gr)]],
       "Hoe kleiner het verschil in celspanning, hoe gelijkmatiger de batterij werkt. Als de batterij bijna leeg of bijna vol is, is het verschil altijd wat groter."),
@@ -545,8 +597,9 @@ function teken(){
   const mz=!!(live&&live.zon&&live.zon.ingesteld)||(!geenZon()&&s.opwek_kwh!=null);
   const hz=[s.afname_kwh,s.levering_kwh,s.geladen_kwh,s.ontladen_kwh].some(x=>x==null)?null:s.afname_kwh-s.levering_kwh+s.ontladen_kwh-s.geladen_kwh;
   $("tot").classList.toggle("metzon",mz);
-  $("tot").replaceChildren(...[...(mz?[["Zonne-opwek",kWh(s.opwek_kwh)],["Zelf gebruikte zonnestroom",s.zelf_kwh==null?"–":kWh(s.zelf_kwh)+(s.zelf_pct==null?"":" ("+nl(s.zelf_pct)+"%)")],["Huisverbruik",kWh(s.huis_kwh)]]:hz==null||hz<0?[]:[[huisnaam(),kWh(hz)]]),...(t.kosten?[]:[["Van het net",kWh(s.afname_kwh)],["Teruggeleverd",kWh(s.levering_kwh)]]),["Batterij geladen",kWh(s.geladen_kwh)],["Batterij ontladen",kWh(s.ontladen_kwh)],...(s.gas_m3==null?[]:[["Gas",m3(s.gas_m3)]])].map(([l,w])=>{const d=document.createElement("div");d.innerHTML='<div class="label"></div><div class="waarde"></div>';d.children[0].textContent=l;d.children[1].textContent=w;return d}));
+  $("tot").replaceChildren(...[...(mz?[["Zonne-opwek",kWh(s.opwek_kwh)],["Zelf gebruikte zonnestroom",s.zelf_kwh==null?"–":kWh(s.zelf_kwh)+(s.zelf_pct==null?"":" ("+nl(s.zelf_pct)+"%)")],["Huisverbruik",kWh(s.huis_kwh),s.eigen_pct]]:hz==null||hz<0?[]:[[huisnaam(),kWh(hz)]]),...(t.kosten?[]:[["Van het net",kWh(s.afname_kwh)],["Teruggeleverd",kWh(s.levering_kwh)]]),["Batterij geladen",kWh(s.geladen_kwh)],["Batterij ontladen",kWh(s.ontladen_kwh)],...(s.gas_m3==null?[]:[["Gas",m3(s.gas_m3)]])].map(([l,w,e])=>{const d=document.createElement("div");d.innerHTML='<div class="label"></div><div class="waarde"></div>';d.children[0].textContent=l;if(e!=null){d.children[0].className="label eigen";d.children[0].replaceChildren("Huis",maak("i","verbruik"),maak("span",", "+nl(e)+"% eigen"))}d.children[1].textContent=w;return d}));
   const uitleg=[];
+  if(s.eigen_pct!=null)uitleg.push(nl(s.eigen_pct)+"% van je huisverbruik kwam van je eigen zonnepanelen, direct of later uit de batterij. Stroom van het net die in de batterij is bewaard, telt niet als eigen stroom.");
   if(t.zon_vanaf)uitleg.push("Huisverbruik en zelf gebruikte zonnestroom tellen vanaf "+datum(t.zon_vanaf,{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})+", toen je zonnepanelen werden gekoppeld.");
   if(t.opwek_aangevuld)uitleg.push("De zonne-opwek van vóór het koppelen komt uit de cijfers die je uit de SolarEdge-app hebt ingevuld.");
   if(t.opwek_vanaf)uitleg.push("De zonne-opwek telt in dit kwartaal vanaf "+datum(t.opwek_vanaf,{month:"long"})+". Van de maanden daarvoor zijn geen cijfers.");
@@ -710,10 +763,11 @@ function staaf(svg,k,op,neer,namen,kleuren,fmt){
 /* ---------- verbruikers ---------- */
 let vsoort="nu",vdata=null,vvolg=0,vtijd=0;
 const maak=(naam,tekst,klas)=>{const e=document.createElement(naam);if(tekst!=null)e.textContent=tekst;if(klas)e.className=klas;return e};
-function vscherm(id){["vlijst","vf","vk","vi","vh"].forEach(x=>$(x).hidden=x!=id);$("vtabs").hidden=id!="vlijst";$("vdlg").scrollTop=0;weg();if(id=="vlijst"&&vnaar!=null){const g=vnaar;vnaar=null;if(vdata.groepen.some(x=>x.id==g)||g==="")vgroep(g)}}
+function vscherm(id){["vlijst","vf","vk","vi","vs","vh"].forEach(x=>$(x).hidden=x!=id);$("vtabs").hidden=id!="vlijst";$("vdlg").scrollTop=0;weg();if(id=="vlijst"&&vnaar!=null){const g=vnaar;vnaar=null;if(vdata.groepen.some(x=>x.id==g)||g==="")vgroep(g)}}
+let verg=false,vmet="gisteren",vgdata=null; // Vergelijken aan of uit, en waarmee op de tab Vandaag
 async function laadVerbruikers(){
   const mijn=++vvolg;vtijd=Date.now();document.querySelectorAll("#vtabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s==vsoort));
-  try{const d=await api("/api/verbruikers?soort="+(vsoort=="nu"?"dag":vsoort));if(mijn!=vvolg)return;vdata=d;toonVerbruikers()}
+  try{const s=vsoort,[d,g]=await Promise.all([api("/api/verbruikers?soort="+(s=="nu"?"dag":s)),verg&&s!="nu"?api("/api/vergelijk?soort="+s+"&met="+vmet):null]);if(mijn!=vvolg)return;vdata=d;vgdata=g;toonVerbruikers()}
   catch(e){if(mijn==vvolg)$("vm").replaceChildren(melding(e.fout||"Geen verbinding met de NAS.","var(--crit)"))}}
 const vW=v=>v==null?"–":nl(v,v%1&&Math.abs(v)<10?1:0)+" W", vWh=v=>v==null?"–":Math.abs(v)<.9995?nl(v*1000)+" Wh":kWh(v);
 const vkleur=g=>"var(--k"+(g.id?g.kleur:"r")+")", vgroepen=()=>[...vdata.groepen,{id:"",naam:"Overig"}];
@@ -722,19 +776,22 @@ const vtel=(n,een,meer)=>n+" "+(n==1?een:meer);
 function toonVerbruikers(){
   const d=vdata,h=d.homebridge,m=[],live=vsoort=="nu",vast=document.activeElement&&document.activeElement.dataset.id;
   ["vnieuw","vkoppel"].forEach(x=>$(x).disabled=d.simulatie);
-  if(d.simulatie){$("vm").replaceChildren(melding("Dit werkt alleen met echte cijfers. Zet bij Instellingen de gesimuleerde data uit."));["vt","vg","vr"].forEach(x=>$(x).replaceChildren());["vkies","vdeel","vtabel"].forEach(x=>$(x).hidden=true);return}
+  if(d.simulatie){$("vm").replaceChildren(melding("Dit werkt alleen met echte cijfers. Zet bij Instellingen de gesimuleerde data uit."));["vt","vg","vr"].forEach(x=>$(x).replaceChildren());["vkies","vsamen","vdeel","vtabel"].forEach(x=>$(x).hidden=true);return}
   $("vkoppel").textContent=h.gekoppeld?"Homebridge":"Homebridge koppelen";
   if(!h.gekoppeld)m.push(melding("Koppel Homebridge om je stekkers hier te zien."));else if(h.fout)m.push(melding(h.fout,"var(--crit)"));
   else if(h.gelezen&&!d.apparaten.some(a=>a.soort=="stekker"))m.push(melding("Homebridge is gekoppeld, maar geeft geen stekkers of schakelaars door."));
   const waarde=a=>live?a.nu_w:a.kwh,fmt=live?vW:vWh,tel=l=>l.reduce((t,a)=>t+(waarde(a)||0),0),
-    zicht=d.apparaten.filter(a=>a.meetellen!==false).sort((a,b)=>(waarde(b)??-1)-(waarde(a)??-1)||a.naam.localeCompare(b.naam,"nl")),
+    zicht=d.apparaten.filter(a=>a.meetellen!==false&&!a.set).sort((a,b)=>(waarde(b)??-1)-(waarde(a)??-1)||a.naam.localeCompare(b.naam,"nl")),
     som=tel(zicht),huis=live?d.huis_w:d.huis_kwh,totaal=Math.max(huis||0,som),rest=huis==null?0:huis-som; // onder nul: de apparaten zijn samen hoger ingesteld dan wat er is gemeten
   $("vm").replaceChildren(...m);
   const nuDag=x=>datum(x,{day:"numeric",month:"numeric"}),wanneer=d.later?"sinds "+datum(d.van,{...(nuDag(d.van)==nuDag(d.nu)?{}:{day:"numeric",month:"long"}),hour:"2-digit",minute:"2-digit"}):{dag:"vandaag",week:"deze week",maand:"deze maand",jaar:"dit jaar"}[vsoort];
   $("vt").replaceChildren(maak("b",fmt(huis==null?som:huis)),maak("span",live?huis==null?"van je apparaten samen, het huisverbruik is nu niet bekend":d.volledig?"huisverbruik op dit moment":"huis min zon op dit moment"+(omvormer()?", de omvormer geeft geen antwoord":""):
-    huis==null?"van je apparaten samen, "+wanneer+(geenZon()?"":". Koppel je zonnepanelen bij Instellingen om je hele huisverbruik te zien"):"verbruikt "+wanneer));
+    huis==null?"van je apparaten samen, "+wanneer+(geenZon()?"":". Koppel je zonnepanelen bij Instellingen om je hele huisverbruik te zien"):"verbruikt "+wanneer+(d.eigen_pct==null?"":", "+nl(d.eigen_pct)+"% uit je eigen zonnepanelen")));
+  const met=verg&&!live&&vgdata;$("vn").hidden=!!met;
+  if(!live){const t=maak("div",null,"tabs prijskeus");t.setAttribute("role","group");t.setAttribute("aria-label","Weergave");t.append(...[["Overzicht",false],["Vergelijken",true]].map(([n,v])=>{const b=maak("button",n);b.dataset.id="weergave-"+v;b.setAttribute("aria-pressed",verg==v);b.onclick=()=>{verg=v;laadVerbruikers()};return b}));$("vt").append(t)}
+  $("vt").classList.toggle("metkeus",!live);
   const groepen=vgroepen().map(g=>{const l=zicht.filter(a=>a.groep==g.id);return{...g,l,v:tel(l)+(g.id?0:rest),kosten:l.reduce((t,a)=>t+(a.kosten||0),0)}});
-  live?vbalk(groepen,totaal):vstaven(groepen.map(g=>({...g,k:d.vakjes.map(v=>v.deel==null?0:g.l.reduce((t,a)=>t+(a.delen?a.delen[v.deel]:0),0))})));
+  if(met)vvergelijk(groepen);else live?vbalk(groepen,totaal):vstaven(groepen.map(g=>({...g,k:d.vakjes.map(v=>v.deel==null?0:g.l.reduce((t,a)=>t+(a.delen?a.delen[v.deel]:0),0))})));
   // Elke groep houdt een vaste plek en maat, ook als er iets aan- of uitgaat. De apparaten staan in een pop-up.
   const bedrag=g=>g.v||!g.id&&huis!=null||g.l.some(a=>waarde(a)!=null)?fmt(g.v):"–",deel=g=>totaal&&g.v>=0?nl(g.v/totaal*100)+"%":"";
   const kaarten=groepen.map(g=>{
@@ -750,19 +807,61 @@ function toonVerbruikers(){
   const af=d.apparaten.filter(a=>a.meetellen===false),sc=af.filter(a=>a.geen_stekker=="scene").length,ov=af.length-sc,voet=[];
   if(af.length)voet.push("Niet meegeteld: "+[sc&&vtel(sc,"scene","scenes"),ov&&vtel(ov,"schakelaar","schakelaars")].filter(Boolean).join(" en ")+". Klopt dat niet, kies dan Stekkers kiezen.");
   const raster=maak("div",null,"vraster");raster.append(...kaarten);
-  $("vr").replaceChildren(raster,...voet.map(t=>maak("p",t)));
+  if(met)$("vr").replaceChildren(...(met.kan?[maak("p","Tik op een regel om de apparaten van die groep te zien.")]:[]),...voet.map(t=>maak("p",t)));else $("vr").replaceChildren(raster,...voet.map(t=>maak("p",t)));
   if(vpop&&vpop.id!=null){
     const g=groepen.find(x=>x.id==vpop.id);if(!g)$("gdlg").close();else{
     // De volgorde van het openen blijft staan, zodat er tijdens het kijken niets verspringt.
     const plek=a=>{const i=vpop.orde.indexOf(a.id);return i<0?1e9:i},l=vpop.orde?[...g.l].sort((a,b)=>plek(a)-plek(b)):g.l,hoog=Math.max(1e-9,...l.map(a=>waarde(a)||0));vpop.orde=l.map(a=>a.id);
     const rijen=l.map(a=>{const v=waarde(a),b=maak("button",null,"vr"),n=maak("span",a.naam),u=maak("u"),s=vklein(a,live),baan=maak("span",null,"baan");u.style.cssText="width:"+(v||0)/hoog*100+"%;background:"+vkleur(g);
-      if(s)n.append(maak("small",s));baan.append(u);b.append(n,baan,maak("em",live&&v===0?"uit":fmt(v)),maak("s","›"));b.dataset.id=a.id;b.type="button";b.onclick=()=>{vnaar=g.id;$("gdlg").close();vformulier(a)};return b});
+      if(s)n.append(maak("small",s));baan.append(u);b.append(n,baan,maak("em",live&&v===0&&a.soort!="verlies"?"uit":fmt(v)),maak("s","›"));b.dataset.id=a.id;b.type="button";b.onclick=()=>{if(a.soort=="verlies"){$("gdlg").close();$("vdlg").close();location.hash="#batterij";return}if(a.soort=="set"){vpop.set=a.id;toonVerbruikers();return}vnaar=g.id;$("gdlg").close();vformulier(a)};return b});
     if(!g.id&&huis!=null){const r=maak("div",null,"vr");r.append(maak("span",rest<0?"Te veel toegewezen":"Nog niet toegewezen"),maak("span"),maak("em",fmt(rest)),maak("s"));rijen.push(r)}
+    if(vpop.beurten){vbeurten(g);return}
+    const st=vpop.set&&d.apparaten.find(a=>a.id==vpop.set);if(st)vsetinhoud(st,g,live,fmt,waarde);else{
     const uitleg=g.id=="opwek"?[maak("p",(vstroom().join(". ")+". ").replace(/^\. $/,"")+"Hieronder staat wat de apparaten zelf gebruiken. Dat is iets anders dan wat ze opwekken of leveren.")]:!g.id&&rest<0?[maak("p","Je apparaten zijn samen "+fmt(som)+", maar je huis "+(live?"verbruikt "+fmt(huis)+". Dat kan even zo zijn, want sommige apparaten tellen met hun gemiddelde mee. Blijft het zo, dan staat":"verbruikte "+fmt(huis)+". Dan staat")+" een apparaat te hoog of te lang ingesteld.")]:[];
-    const erbij=maak("button","Apparaat toevoegen"),k=maak("div",null,"rij");erbij.onclick=()=>{vnaar=g.id;$("gdlg").close();vformulier(null,g.id)};k.style.marginTop="12px";k.append(erbij);
-    $("gdlgt").replaceChildren(vstip(g)," "+g.naam);$("gin").replaceChildren(maak("p",bedrag(g)+(deel(g)?" · "+deel(g)+" van het totaal":"")+(!live&&g.kosten>=.005?" · "+eur(g.kosten):"")+(live?" op dit moment":" "+wanneer)),...uitleg,...rijen,...(rijen.length?[]:[maak("p","Hier staat nog niets. Voeg een apparaat toe, of kies bij Indelen welke apparaten hierbij horen.")]),k)}}
-  if(vast)document.querySelectorAll("#vr button,#gin button").forEach(b=>{if(b.dataset.id==vast)b.focus({preventScroll:true})});
-  $("vtabel").hidden=live;$("vkies").hidden=!d.apparaten.some(a=>a.soort=="stekker");$("vdeel").hidden=!zicht.length}
+    const erbij=maak("button","Apparaat toevoegen"),k=maak("div",null,"rij");erbij.onclick=()=>{vnaar=g.id;$("gdlg").close();vformulier(null,g.id)};k.style.marginTop="12px";const nachtapp=d.apparaten.filter(a=>a.nacht&&a.groep==g.id),open=(d.beurten||[]).filter(b=>!b.apparaten).length,vraag=[];if(nachtapp.length&&d.beurten.length){const q=maak("button","Beurten bekijken");q.dataset.id="beurten";q.onclick=()=>{vpop.beurten=true;toonVerbruikers();$("gdlg").scrollTop=0};k.append(q);if(open)vraag.push(maak("p","Van "+vtel(open,"beurt","beurten")+" weet de app niet welk apparaat het was.","let"))}k.append(erbij);
+    $("gdlgt").replaceChildren(vstip(g)," "+g.naam);$("gin").replaceChildren(maak("p",bedrag(g)+(deel(g)?" · "+deel(g)+" van het totaal":"")+(!live&&g.kosten>=.005?" · "+eur(g.kosten):"")+(live?" op dit moment":" "+wanneer)),...uitleg,...rijen,...(rijen.length?[]:[maak("p","Hier staat nog niets. Voeg een apparaat toe, of kies bij Indelen welke apparaten hierbij horen.")]),...vraag,k)}}}
+  if(vast)document.querySelectorAll("#vt button,#vg button,#vr button,#gin button").forEach(b=>{if(b.dataset.id==vast)b.focus({preventScroll:true})});
+  $("vtabel").hidden=live||!!met;$("vkies").hidden=!d.apparaten.some(a=>a.soort=="stekker");$("vdeel").hidden=!zicht.length;$("vsamen").hidden=d.apparaten.filter(a=>a.soort=="stekker"&&a.meetellen).length<2}
+/* Elke groep naast dezelfde tijd in een eerdere periode. De app zet hier wel op volgorde van groot naar klein. */
+function vvergelijk(groepen){
+  const g=vgdata,s=g.soort,week=datum(g.nu,{weekday:"long"}),klok=datum(g.nu,{hour:"2-digit",minute:"2-digit"}),vorige={dag:g.met=="week"?"vorige week "+week:"gisteren",week:"vorige week",maand:"vorige maand",jaar:"vorig jaar"}[s],nuNaam={dag:"Vandaag",week:"Deze week",maand:"Deze maand",jaar:"Dit jaar"}[s],groot=t=>t[0].toUpperCase()+t.slice(1),
+    kop=maak("div",null,"vgkop"),links=maak("div");kop.append(links);
+  if(s=="dag"){const t=maak("div",null,"tabs prijskeus");t.setAttribute("role","group");t.setAttribute("aria-label","Vergelijken met");t.append(...[["Gisteren","gisteren"],["Vorige week "+week,"week"]].map(([n,m])=>{const b=maak("button",n);b.dataset.id="met-"+m;b.setAttribute("aria-pressed",g.met==m);b.onclick=()=>{vmet=m;laadVerbruikers()};return b}));kop.append(t)}
+  if(!g.kan){const d=t=>new Date(t+"T12:00").toLocaleDateString("nl-NL",{day:"numeric",month:"long",...(t.slice(0,4)==new Date().getFullYear()?{}:{year:"numeric"})});
+    links.append(maak("b","Vergelijken met "+vorige+" kan nog niet"),maak("div",g.gemeten_sinds?"De app meet je verbruikers sinds "+datum(g.gemeten_sinds,{day:"numeric",month:"long",year:"numeric"})+"."+(g.vanaf?" Vergelijken met "+vorige.replace(" "+week,"")+" kan vanaf "+d(g.vanaf)+".":""):vdata.huis_kwh==null?"Koppel eerst je zonnepanelen bij Instellingen. Zonder die cijfers is je hele huisverbruik niet bekend.":"Van een van beide periodes ontbreken metingen.","label"));
+    $("vg").replaceChildren(kop);return}
+  const [a,b]=g.huis,v=a-b,gelijk=(x,y)=>Math.abs(x-y)<=Math.max(.01,Math.abs(y)*.03),dan=vorige+" rond deze tijd",dagnr=new Date(g.nu*1000).getDate(),lang=vdata&&Math.max(...Object.values(g.groepen).flat()),f=x=>lang>=1?nl(x,2)+" kWh":vWh(x);
+  links.append(maak("b",gelijk(a,b)?"Ongeveer evenveel als "+dan:f(Math.abs(v))+" "+(v>0?"meer":"minder")+" dan "+dan),maak("div",{dag:"Beide dagen geteld tot "+klok+" uur.",week:"Beide weken geteld tot "+week+" "+klok+" uur.",maand:"Beide maanden geteld tot en met dag "+dagnr+", "+klok+" uur.",jaar:"Beide jaren geteld tot "+datum(g.nu,{day:"numeric",month:"long"})+" "+klok+" uur."}[s]+" Van groot naar klein.","label"));
+  const leg=maak("div",null,"leg"),streep=(n,o)=>{const x=maak("span"),i=maak("i");i.style.cssText="background:var(--ink2);width:18px"+(o?";opacity:.4;height:6px;vertical-align:middle":"");x.append(i,n);return x};leg.style.marginBottom="8px";leg.append(streep(nuNaam),streep(groot(vorige),true));
+  const rijen=groepen.map(x=>({...x,w:g.groepen[x.id]||[0,0]})).sort((x,y)=>y.w[0]-x.w[0]),top=Math.max(1e-9,...rijen.flatMap(x=>x.w));
+  $("vg").replaceChildren(kop,leg,...rijen.map(x=>{const r=maak("button",null,"vg"),n=maak("span"),s=maak("span"),[p,q]=x.w;n.append(vstip(x),x.naam);
+    [p,q].forEach(w=>{const u=maak("u");if(w<=0)u.style.cssText="visibility:hidden";else u.style.cssText="background:"+vkleur(x)+";width:"+w/top*100+"%";s.append(u)});
+    r.append(n,s,maak("b",f(p)),maak("em",gelijk(p,q)?"ongeveer gelijk":f(Math.abs(p-q))+" "+(p>q?"meer":"minder")));r.type="button";r.dataset.id="groep-"+x.id;r.onclick=()=>vgroep(x.id);return r}))}
+/* Eén set in de pop-up van zijn groep. Een tik op een stekker opent het gewone formulier. */
+function vsetinhoud(a,g,live,fmt,waarde){
+  const leden=vdata.apparaten.filter(x=>x.set==a.id.slice(4)).sort((x,y)=>x.naam.localeCompare(y.naam,"nl")),k=maak("div",null,"rij"),wijzig=maak("button","Set wijzigen"),terug=maak("button","Terug");
+  wijzig.onclick=()=>{vnaar=g.id;$("gdlg").close();vsets(a.id)};terug.onclick=()=>{vpop.set=null;toonVerbruikers()};wijzig.dataset.id="set-wijzigen";terug.dataset.id="set-terug";k.append(wijzig,terug);k.style.marginTop="12px";
+  $("gdlgt").replaceChildren(vstip(g)," "+a.naam);
+  $("gin").replaceChildren(maak("p",fmt(waarde(a))+(live?" op dit moment":"")+" · set van "+a.stekkers.length+" stekkers, "+vsetbron(a)),
+    ...leden.map(x=>{const b=maak("button",null,"vr"),e=maak("em",x.aan==null?"onbekend":x.aan?"aan":"uit");b.type="button";b.dataset.id="lid-"+x.id;b.style.gridTemplateColumns="minmax(0,1fr) auto 10px";b.append(maak("span",x.naam),e,maak("s","›"));b.onclick=()=>{vnaar=g.id;$("gdlg").close();vformulier(x)};return b}),
+    maak("p","Staat maar een deel van de set aan, dan telt alleen dat deel mee. Heb je per stekker een vermogen ingevuld, dan verdeelt de app het totaal daarnaar. Anders tellen ze allemaal even zwaar."),...(a.uitleg?[maak("p",a.uitleg)]:[]),k)}
+/* De beurten die de app 's nachts vond. Een keuze gaat meteen naar de NAS en is een voorbeeld voor de andere beurten. */
+function vbeurten(g){
+  const app=vdata.apparaten.filter(a=>a.nacht).sort((x,y)=>x.naam.localeCompare(y.naam,"nl")),k=maak("div",null,"rij"),terug=maak("button","Terug"),uit=vuit(),klok=t=>datum(t,{hour:"numeric",minute:"2-digit"});
+  terug.dataset.id="beurten-terug";terug.onclick=()=>{vpop.beurten=false;toonVerbruikers()};k.style.marginTop="12px";k.append(terug);
+  // Niet opnieuw tekenen terwijl een keuzelijst open is: dan klapt die op de iPad dicht.
+  if($("gin").contains(document.activeElement)&&document.activeElement.tagName=="SELECT")return;
+  $("gdlgt").replaceChildren(vstip(g)," Beurten in de nacht");
+  $("gin").replaceChildren(maak("p",vdata.beurten.length?"Klopt een apparaat niet, kies dan het goede. De app leert daarvan.":"De app heeft nog geen beurten gevonden."),...vdata.beurten.map(b=>{
+    const r=maak("div",null,"br"),d=maak("span"),s=maak("select"),nacht=new Date(b.id*1000),dag=new Date(nacht);if(dag.getHours()>=12)dag.setDate(dag.getDate()+1);const eer=new Date(dag);eer.setDate(eer.getDate()-1);
+    const lang=eer.toLocaleDateString("nl-NL",{weekday:"long"}),w=lang[0].toUpperCase()+lang.slice(1)+" op "+dag.toLocaleDateString("nl-NL",{weekday:"long",day:"numeric",month:"long"});
+    d.append(w,maak("small",(b.apparaten?"":"Welk apparaat was dit? ")+klok(b.id)+" tot "+klok(b.tot),b.apparaten?"":"let"));
+    const keuzes=[...app.map(a=>[a.id,a.naam]),...(app.length==2?[[app.map(a=>a.id).join(),"Allebei"]]:[]),["-","Iets anders"]],nu=!b.apparaten?"":!b.apparaten.length?"-":b.apparaten.length>1?app.map(a=>a.id).join():b.apparaten[0];
+    if(!b.apparaten)s.append(new Option("Kies",""));s.append(...keuzes.map(([v,t])=>new Option(t,v)));s.value=nu;s.setAttribute("aria-label","Apparaat van "+w);
+    s.onchange=async()=>{const v=s.value;if(!v)return;s.disabled=true;try{await api("/api/verbruiker/beurt",{id:b.id,apparaten:v=="-"?[]:v.split(",")});s.blur();await laadVerbruikers()}catch(e){uit.textContent=e.message;s.value=nu;s.disabled=false}};
+    r.append(d,maak("b",nl(b.kwh,2)+" kWh"),s);return r}),
+    maak("p",(app.length==2?"Draaien ze allebei in dezelfde nacht, dan klopt het totaal. De verdeling tussen de twee is dan een schatting. ":"")+"Wat bij Iets anders staat of nog geen apparaat heeft, telt bij Overig."),k,uit)}
+const vsetbron=a=>a.bron=="zelf"?"zelf ingevuld":a.klein?"te klein om te meten":a.keren?a.keren+" keer gemeten":"nog niet gemeten";
 let vpop=null,vnaar=null,vtab=null; // open pop-up, groep om na het formulier naar terug te gaan, en de tabel bij de grafiek
 function vopen(naam){vpop=naam;if(!$("gdlg").open){$("gdlg").showModal();$("gdlg").scrollTop=0}}
 function vgroep(id){vopen({id});toonVerbruikers()}
@@ -774,6 +873,10 @@ function vstroom(kort){
   return[z!=null&&(kort?"zon ":"De zonnepanelen hebben in deze tijd geleverd: ")+vWh(z),o!=null&&(kort?"batterij ":"De batterij heeft geleverd: ")+vWh(o)+(kort||g==null?"":", en geladen: "+vWh(g))].filter(Boolean)}
 const vmaand=(m,vorm)=>new Date(2026,m-1,1).toLocaleString("nl-NL",{month:vorm}).replace(".","");
 function vklein(a,live){
+  if(a.soort=="verlies"){if(!live)return a.kwh==null?"telt nog niet mee, de app controleert de kWh-tellers":"gemeten met je P1-meter";const c=a.cellen_w,h=a.huis_w;return c==null||h==null?"nu niet bekend":Math.abs(c)<15?"batterij in rust":c<0?W(-c)+" wordt "+W(-h):W(h)+" wordt "+W(c)}
+  if(a.soort=="set"){const n=a.stekkers.length,x=a.aantal_aan;return"set van "+n+(a.watt==null?", nog niet gemeten":!live?"":x==null?", stand onbekend":x==n?", alles aan":x?", "+x+" aan, geschat":", alles uit")}
+  if(a.keer!=null){const keer=nl(a.keer,a.keer%1?1:0)+" keer per "+a.per;
+    return[live?keer:a.nacht&&a.herkend?vtel(a.herkend,"beurt","beurten")+" herkend":a.nacht&&!a.geschat?"geen beurt herkend":keer+", ingevuld",a.maanden&&vmaand(a.maanden[0],"short")+" t/m "+vmaand(a.maanden[1],"short")].filter(Boolean).join(", ")}
   if(a.soort=="hand")return[a.van!=null?a.van+" tot "+a.tot+{alle:"",week:", ma t/m vr",weekend:", weekend"}[a.dagen]:live&&a.gemiddeld&&a.nu_w?"gemiddeld over de dag":"",a.maanden&&vmaand(a.maanden[0],"short")+" t/m "+vmaand(a.maanden[1],"short")].filter(Boolean).join(", ");
   return a.bezig?"meet nu, even niet schakelen":a.watt==null?"nog niet gemeten":a.aan==null?"stand onbekend":""}
 function vbalk(groepen,totaal){
@@ -818,9 +921,32 @@ function vkeuze(){
     t.append(maak("small",[a.naam!=a.stekker&&a.stekker,a.geen_stekker=="scene"?"Scene":a.geen_stekker?"Instelling van een stekker":a.type=="stopcontact"?"Stopcontact":"Schakelaar"].filter(Boolean).join(" · ")));n.append(c,t);return n}),k,uitslag);
   f.onsubmit=e=>{e.preventDefault();koppel(op,uitslag,async()=>{await api("/api/verbruiker/kies",{keuze:Object.fromEntries(vak.map(([i,c])=>[i,c.checked]))});await laadVerbruikers();vscherm("vlijst");return""},false)};
   vscherm("vk")}
+/* Samen meten: links de sets, rechts de gekozen set. */
+function vsets(id){
+  const f=$("vs"),sets=vdata.apparaten.filter(a=>a.soort=="set").sort((a,b)=>a.naam.localeCompare(b.naam,"nl")),a=id===""?null:sets.find(x=>x.id==id)||sets[0]||null,kaal=a?a.id.slice(4):"",
+    veld=(l,e)=>{const n=maak("label",l,"lb");n.append(e);return n},naam=maak("input"),groep=maak("select"),watt=maak("input"),uitslag=vuit(),op=maak("button","Opslaan","hoofd"),k=maak("div",null,"rij"),links=maak("div",null,"sl"),rechts=maak("div"),twee=maak("div",null,"twee"),kol=maak("div",null,"kol"),raster=maak("div",null,"sets");
+  sets.forEach(x=>{const b=maak("button");b.type="button";b.append(maak("b",x.naam),maak("small",x.stekkers.length+" stekkers · "+vsetbron(x)));b.setAttribute("aria-pressed",x==a);b.onclick=()=>vsets(x.id);links.append(b)});
+  const nieuw=maak("button","+ Nieuwe set");nieuw.type="button";nieuw.setAttribute("aria-pressed",!a);nieuw.onclick=()=>vsets("");links.append(nieuw);
+  naam.value=a?a.naam:"";naam.maxLength=60;naam.placeholder="Lampen in huis";groep.append(...vgroepen().map(g=>new Option(g.naam,g.id)));groep.value=a?a.groep:"verlichting";if(!groep.value)groep.value="";
+  const vol=x=>x.set&&x.set!=kaal,l=vdata.apparaten.filter(x=>x.soort=="stekker"&&x.meetellen).sort((x,y)=>(y.set==kaal&&!!a)-(x.set==kaal&&!!a)||!!vol(x)-!!vol(y)||x.naam.localeCompare(y.naam,"nl")),vak=l.map(x=>{const n=maak("label",null,vol(x)?"weg":""),c=maak("input"),t=maak("span",x.naam);c.type="checkbox";c.checked=!!a&&x.set==kaal;c.disabled=!!vol(x);if(vol(x))t.append(maak("small","zit al in "+(sets.find(z=>z.id.slice(4)==x.set)||{naam:"een andere set"}).naam));n.append(c,t);kol.append(n);return[x.id,c]});
+  watt.inputMode="decimal";watt.value=a&&a.eigen_watt!=null?a.eigen_watt.toLocaleString("nl-NL",{useGrouping:false}):"";
+  const gebruikt=a&&(a.gemeten_watt!=null&&!a.klein?"de gemeten "+vW(a.gemeten_watt):a.som_watt!=null?vW(a.som_watt)+", de watts per stekker samen":a.gemeten_watt!=null?"de gemeten "+vW(a.gemeten_watt):"");
+  watt.placeholder=gebruikt?"Leeg: de app gebruikt "+gebruikt:"Leeg: de app meet het";
+  const vlak=maak("div",null,"uit"),kop=maak("b"),p=maak("p");vlak.append(kop,p);
+  if(a){const stip=maak("i",null,"stip");stip.style.cssText="border-radius:50%;background:var(--warn);margin-right:8px";
+    if(a.klein){kop.append(stip,"Te klein om goed te meten");p.textContent="De app zag ongeveer "+vW(a.gemeten_watt)+", maar onder 15 W valt het verschil weg tussen andere apparaten. "+(a.eigen_watt!=null?"De app telt het vermogen dat je hieronder hebt ingevuld.":a.som_watt!=null?"De app telt daarom de "+vW(a.som_watt)+" die per stekker bekend is.":"Vul het vermogen hieronder zelf in.")+" Wanneer de set aan staat, ziet de app wel precies."}
+    else if(a.keren){kop.textContent="Gemeten: "+vW(a.gemeten_watt)+" samen";p.textContent=vtel(a.keren,"keer","keer")+" gemeten. De app meet elke keer als de hele set binnen een minuut aan- of uitgaat."+(a.wisselt?" De metingen verschillen nogal. Hoe vaker de set schakelt, hoe beter het klopt.":"")}
+    else{kop.textContent="Nog niet gemeten";p.textContent="De app meet zodra de hele set binnen een minuut aan- of uitgaat."+(a.som_watt!=null?" Tot die tijd telt de app de "+vW(a.som_watt)+" die per stekker bekend is.":"")}
+    if(a.bezig)p.append(" De app meet nu, even niets schakelen.");else if(a.uitleg)p.append(" "+a.uitleg)}
+  k.append(op,vterug());
+  if(a){const b=maak("button","Set opheffen");let zeker=false;b.type="button";b.onclick=()=>{if(!zeker){zeker=true;b.textContent="Zeker weten? Tik nog eens";return}koppel(b,uitslag,async()=>{await api("/api/verbruiker/wis",{soort:"set",id:kaal});await laadVerbruikers();vsets();return""},false)};k.append(b)}
+  twee.append(veld("Naam van de set",naam),veld("Groep",groep));rechts.append(twee,maak("b","Welke stekkers horen erbij?"),kol,...(a?[vlak]:[]),veld("Vermogen van de set in watt, alleen als je het zelf wilt invullen",watt),maak("p","Schakelen er meer sets, laat er dan minstens drie minuten tussen. Anders kan de app ze niet uit elkaar houden."),k,uitslag);rechts.querySelector("b").style.fontWeight=600;
+  raster.append(links,rechts);f.replaceChildren(maak("h2","Samen meten"),maak("p","Gaan stekkers altijd tegelijk aan en uit, zet ze dan in een set. De app meet dan het vermogen van de hele set."),raster);
+  f.onsubmit=e=>{e.preventDefault();koppel(op,uitslag,async()=>{const r=await api("/api/verbruiker/set",{id:kaal,naam:naam.value,groep:groep.value,watt:watt.value.trim()?vgetal(watt.value):null,stekkers:vak.filter(([,c])=>c.checked).map(([i])=>i)});await laadVerbruikers();vsets("set:"+r.id);$("vs").querySelector(".uitslag").textContent="Opgeslagen.";return""},false)};
+  vscherm("vs")}
 function vindelen(){
   const f=$("vi"),uitslag=vuit(),op=maak("button","Opslaan","hoofd"),erbij=maak("button","Groep toevoegen"),k=maak("div",null,"rij vast"),lijst=maak("div",null,"vgroepen"),app=maak("div"),
-    apparaten=vdata.apparaten.filter(a=>a.meetellen!==false).sort((a,b)=>a.naam.localeCompare(b.naam,"nl")).map(a=>({a,naar:a.groep}));
+    apparaten=vdata.apparaten.filter(a=>a.meetellen!==false&&!a.set&&a.soort!="verlies").sort((a,b)=>a.naam.localeCompare(b.naam,"nl")).map(a=>({a,naar:a.groep}));
   let groepen=vdata.groepen.map(g=>({...g})),nr=0;erbij.type="button";k.append(op,vterug());
   const teken=()=>{
     lijst.replaceChildren(...groepen.map(g=>{const r=maak("div",null,"rij"),i=maak("input"),x=maak("button","Verwijderen");i.value=g.naam;i.maxLength=30;i.setAttribute("aria-label","Naam van de groep");i.oninput=()=>{g.naam=i.value;kiezers()};g.veld=i;
@@ -874,36 +1000,43 @@ function vformulier(a,bij){
     koppel(b,uitslag,async()=>{await api("/api/verbruiker/wis",{soort:a.soort,id:a.id});await laadVerbruikers();vscherm("vlijst");return""},false)};knoppen.append(b)};
   let lees;
   if(hand){
-    const was=!a||a.van!=null?"tijden":a.kwh_jaar!=null?"jaar":"watt",uitleg=maak("p"),
-      wijze=kies("Wanneer staat het aan?",was,[["tijden","Op vaste tijden (koken, lampen, computer)"],["watt","Een aantal uren per dag (router, pomp)"],["jaar","Altijd, met kWh per jaar van het energielabel (ijskast, vriezer)"]]),
+    const was=a&&a.keer!=null?"keer":!a||a.van!=null?"tijden":a.kwh_jaar!=null?"jaar":"watt",uitleg=maak("p"),
+      wijze=kies("Wanneer staat het aan?",was,[["tijden","Op vaste tijden (koken, lampen, computer)"],["keer","Een aantal keer per dag of week (koffie, vaatwasser, was)"],["watt","Een aantal uren per dag (router, pomp)"],["jaar","Altijd, met kWh per jaar van het energielabel (ijskast, vriezer)"]]),
       watt=veld("Vermogen in watt",a?tx(a.watt):"",{inputMode:"decimal",placeholder:"60"}),uren=veld("Uren per dag aan",a&&a.uren!=null?tx(a.uren):"24",{inputMode:"decimal"}),jaar=veld("Verbruik per jaar in kWh",a?tx(a.kwh_jaar):"",{inputMode:"decimal",placeholder:"150"}),
       van=tijdveld("Van",a?a.van:"","17:30"),tot=tijdveld("Tot",a?a.tot:"","18:30"),dagen=kies("Dagen",a&&a.dagen||"alle",[["alle","Elke dag"],["week","Maandag t/m vrijdag"],["weekend","Zaterdag en zondag"]]),tijd=maak("div",null,"vtijd"),seizoen=maak("div",null,"vmnd"),deel=a&&a.maanden,maanden=[...Array(12).keys()].map(m=>[m+1,vmaand(m+1,"long")]),hele=kies("Maanden",deel?"deel":"heel",[["heel","Het hele jaar"],["deel","Een deel van het jaar"]]),mvan=kies("Eerste maand",deel?deel[0]:10,maanden),mtot=kies("Laatste maand",deel?deel[1]:4,maanden),meet=vmeten(watt);
+    const hoe=veld("Hoe vaak",a?tx(a.keer):"",{inputMode:"decimal",placeholder:"2"}),per=kies("Per",a&&a.per||"week",[["dag","dag"],["week","week"]]),kwhb=veld("kWh per beurt",a?tx(a.kwh_beurt):"",{inputMode:"decimal",placeholder:"0,9"}),kvan=tijdveld("Meestal tussen",a?a.van:"","23:00"),ktot=tijdveld("en",a?a.tot:"","7:00"),kvan2=tijdveld("Ook tussen (mag leeg)",a&&a.van2||"",""),ktot2=tijdveld("en",a&&a.tot2||"",""),rij3=maak("div",null,"drie"),keer=maak("div"),rij1=maak("div",null,"drie"),rij2=maak("div",null,"drie"),nachtv=maak("label",null,"vink"),nc=maak("input"),ns=maak("span","Beurten in de nacht zelf herkennen");
+    nc.type="checkbox";nc.checked=!!(a&&a.nacht);ns.append(maak("small","Alleen voor een vaatwasser of wasmachine die bijna altijd \u2019s nachts draait. De app zoekt dan elke nacht tussen 23:00 en 8:00 naar beurten en telt wat ze echt verbruikten. Wat je hierboven invult, telt dan alleen voor nachten die niet zijn gemeten. Kies je ook een tijd overdag, dan telt daar wat er van je aantal overblijft."));nachtv.append(nc,ns);
+    rij1.append(hoe,per,kwhb);rij2.append(kvan,ktot);rij3.append(kvan2,ktot2);keer.append(rij1,maak("p","Op het energielabel van een vaatwasser of wasmachine staat het verbruik per 100 beurten. Deel dat getal door 100. Een kopje koffie uit een machine kost ongeveer 0,01 tot 0,03 kWh."),rij2,rij3,nachtv);
     tijd.append(van,tot,dagen);seizoen.append(hele,mvan,mtot);
-    const wissel=()=>{const w=wijze.i.value;[[tijd,"tijden"],[uren,"watt"],[jaar,"jaar"]].forEach(([e,s])=>e.style.display=w==s?"":"none");watt.style.display=meet.style.display=w=="jaar"?"none":"";if(w=="jaar")meet.stop();const s=hele.i.value=="deel";mvan.style.display=mtot.style.display=s?"":"none";
-      uitleg.textContent=w=="tijden"?"Het telt alleen tussen deze tijden mee, ook in de grafiek en bij Nu. Gebruik je het ook op een ander moment van de dag, voeg het dan nog een keer toe met die tijden.":"Het verbruik wordt gelijk over de dag verdeeld."+(w=="jaar"&&s?" De kWh per jaar komen helemaal in de maanden die je hieronder kiest.":"")};
+    const wissel=()=>{const w=wijze.i.value;[[tijd,"tijden"],[keer,"keer"],[uren,"watt"],[jaar,"jaar"]].forEach(([e,s])=>e.style.display=w==s?"":"none");watt.style.display=meet.style.display=w=="jaar"||w=="keer"?"none":"";if(w=="jaar"||w=="keer")meet.stop();const s=hele.i.value=="deel";mvan.style.display=mtot.style.display=s?"":"none";
+      uitleg.textContent=w=="keer"?"De app telt het verbruik van alle beurten en verdeelt het over de uren die je hieronder kiest.":w=="tijden"?"Het telt alleen tussen deze tijden mee, ook in de grafiek en bij Nu. Gebruik je het ook op een ander moment van de dag, voeg het dan nog een keer toe met die tijden.":"Het verbruik wordt gelijk over de dag verdeeld."+(w=="jaar"&&s?" De kWh per jaar komen helemaal in de maanden die je hieronder kiest.":"")};
     wijze.i.onchange=hele.i.onchange=wissel;wissel();
-    f.replaceChildren(maak("h2",a?"Apparaat wijzigen":"Apparaat toevoegen"),maak("p","Voor alles wat niet aan een stekker in Homebridge hangt. De app rekent met wat je hier invult."),naam,groep,wijze,uitleg,tijd,watt,meet,uren,jaar,seizoen,knoppen,uitslag);
+    f.replaceChildren(maak("h2",a?"Apparaat wijzigen":"Apparaat toevoegen"),maak("p","Voor alles wat niet aan een stekker in Homebridge hangt. De app rekent met wat je hier invult."),naam,groep,wijze,uitleg,tijd,keer,watt,meet,uren,jaar,seizoen,knoppen,uitslag);
     if(a)wis("Verwijderen","Zeker weten? Tik nog eens");
     lees=()=>({...leesuren(),...(hele.i.value=="deel"?{maanden:[+mvan.i.value,+mtot.i.value]}:{})});
-    const leesuren=()=>{const w=wijze.i.value;if(w=="jaar")return{kwh_jaar:vgetal(jaar.i.value)};if(w=="watt")return{watt:vgetal(watt.i.value),uren:vgetal(uren.i.value)};
+    const leesuren=()=>{const w=wijze.i.value;if(w=="keer")return{keer:vgetal(hoe.i.value),per:per.i.value,kwh_beurt:vgetal(kwhb.i.value),van:vtijdstip(kvan.i.value),tot:vtijdstip(ktot.i.value),...(kvan2.i.value.trim()||ktot2.i.value.trim()?{van2:vtijdstip(kvan2.i.value),tot2:vtijdstip(ktot2.i.value)}:{}),nacht:nc.checked};if(w=="jaar")return{kwh_jaar:vgetal(jaar.i.value)};if(w=="watt")return{watt:vgetal(watt.i.value),uren:vgetal(uren.i.value)};
       return{van:vtijdstip(van.i.value),tot:vtijdstip(tot.i.value),watt:vgetal(watt.i.value),dagen:dagen.i.value}};
   }else{
     const watt=veld("Vermogen in watt, alleen als je het zelf wilt invullen",tx(a.eigen_watt),{inputMode:"decimal",placeholder:a.gemeten_watt==null?"Leeg: de app schat het":"Leeg: de app schat "+nl(a.gemeten_watt)+" W"});
-    f.replaceChildren(maak("h2",a.naam),maak("p",vuitleg(a)),naam,groep,maak("p","Tijden hoef je niet in te vullen. De app ziet in Homebridge wanneer deze stekker aan staat en telt alleen die tijd mee."),watt,maak("p","Hangt er een ander apparaat aan deze stekker? Kies dan ook Metingen wissen, anders telt het oude apparaat nog mee."),knoppen,uitslag);
+    if(a.set)groep.style.display="none";f.replaceChildren(maak("h2",a.naam),maak("p",a.set?"Deze stekker hoort bij de set "+(vdata.apparaten.find(x=>x.id=="set:"+a.set)||{naam:""}).naam+". Het vermogen dat je hier invult, bepaalt welk deel van de set hij krijgt.":vuitleg(a)),naam,groep,maak("p","Tijden hoef je niet in te vullen. De app ziet in Homebridge wanneer deze stekker aan staat en telt alleen die tijd mee."),watt,maak("p","Hangt er een ander apparaat aan deze stekker? Kies dan ook Metingen wissen, anders telt het oude apparaat nog mee."),knoppen,uitslag);
     wis("Metingen wissen","Zeker weten? Tik nog eens");
     lees=()=>({watt:watt.i.value.trim()?vgetal(watt.i.value):null});
   }
   f.onsubmit=e=>{e.preventDefault();koppel(op,uitslag,async()=>{await api("/api/verbruiker/bewaar",{soort:hand?"hand":"stekker",id:a?a.id:"",naam:naam.i.value,...(groep.i.value=="auto"||a&&groep.i.value==a.groep&&!hand?{}:{groep:groep.i.value}),...lees()});await laadVerbruikers();vscherm("vlijst");return""},false)};
   vscherm("vf")}
 $("vnieuw").onclick=()=>vformulier(null);
-$("vkies").onclick=vkeuze;$("vdeel").onclick=vindelen;$("vtabel").onclick=()=>{vopen({tabel:true});vtoontabel()};
+$("vkies").onclick=vkeuze;$("vsamen").onclick=()=>vsets();$("vdeel").onclick=vindelen;$("vtabel").onclick=()=>{vopen({tabel:true});vtoontabel()};
 $("gdicht").onclick=()=>$("gdlg").close();$("gdlg").onclose=()=>vpop=null;$("gdlg").onclick=e=>{if(e.target==$("gdlg"))$("gdlg").close()};
-$("vkoppel").onclick=()=>{const h=vdata&&vdata.homebridge;if(h&&h.gekoppeld){$("vhip").value=h.ip;$("vhp").value=h.poort;$("vhg").value=h.gebruiker}$("vhw").value="";$("vhu").textContent="";$("vhl").hidden=!(h&&h.gekoppeld);vscherm("vh")};
-$("vht").onclick=()=>vscherm("vlijst");
+$("vkoppel").onclick=()=>{const h=vdata&&vdata.homebridge;if(h&&h.gekoppeld){$("vhip").value=h.ip;$("vhp").value=h.poort;$("vhg").value=h.gebruiker}$("vhw").value="";$("vhu").textContent="";const g=!!(h&&h.gekoppeld);$("vhl").hidden=!g;$("vhg0").hidden=!g;$("vhf").hidden=g;
+  if(g)staat("vh",true,!h.fout,h.ip+", poort "+h.poort+(h.fout?". "+h.fout:h.gelezen?". De stekkers komen binnen.":". De app wacht op de eerste gegevens."));vscherm("vh")};
+$("vhs").querySelector("button").onclick=()=>{$("vhg0").hidden=true;$("vhf").hidden=false};
+$("vht").onclick=$("vht0").onclick=()=>vscherm("vlijst");
 $("vh").onsubmit=e=>{e.preventDefault();koppel($("vhk"),$("vhu"),async()=>{const r=await api("/api/koppel/homebridge",{ip:$("vhip").value,poort:vgetal($("vhp").value),gebruiker:$("vhg").value,wachtwoord:$("vhw").value});$("vhw").value="";setTimeout(()=>{if($("vdlg").open)laadVerbruikers()},11000);await laadVerbruikers();return"Gekoppeld, "+r.aantal+" stekkers of schakelaars gevonden. Ze verschijnen binnen een kwart minuut in de lijst."},false)};
 $("vhl").onclick=()=>koppel($("vhl"),$("vhu"),async()=>{await api("/api/koppel/homebridge",{los:true});await laadVerbruikers();vscherm("vlijst");return""},false);
 $("vtabs").onclick=e=>{if(e.target.dataset.s){vsoort=e.target.dataset.s;laadVerbruikers()}};
-$("verbr").onclick=()=>{vnaar=null;vscherm("vlijst");$("vdlg").append($("tip"));$("vdlg").showModal();laadVerbruikers()};$("vdicht").onclick=()=>$("vdlg").close();$("vdlg").onclose=()=>{vnaar=null;weg();document.body.append($("tip"))};
+async function vopenen(s,groep){if(s)vsoort=s;verg=false;vnaar=null;vscherm("vlijst");$("vdlg").append($("tip"));$("vdlg").showModal();await laadVerbruikers();if(groep!=null&&vdata&&$("vdlg").open)vgroep(groep)}
+$("verbr").onclick=()=>vopenen();
+$("let").onclick=()=>{$("adlg").showModal();$("adlg").scrollTop=0};$("adicht").onclick=()=>$("adlg").close();$("vdicht").onclick=()=>$("vdlg").close();$("vdlg").onclose=()=>{vnaar=null;weg();document.body.append($("tip"))};
 // Een week of langer verandert langzaam en is meer rekenwerk voor de NAS.
 elke(10000,()=>{if(!document.hidden&&$("vdlg").open&&!$("vlijst").hidden&&(vsoort=="nu"||vsoort=="dag"||Date.now()-vtijd>55000))laadVerbruikers()});
 
@@ -947,9 +1080,32 @@ function jformulier(r){const f=$("jf"),veld=(l,w,o={})=>{const n=maak("label",l)
 $("eerder").onclick=()=>{$("jin").replaceChildren(maak("p","Bezig…"));$("jdlg").showModal();$("jdlg").scrollTop=0;laadJaren()};$("jdicht").onclick=()=>$("jdlg").close();
 
 /* ---------- instellingen ---------- */
-async function toonInst(){const i=await api("/api/instellingen");$("p1ip").value=i.p1.ip;$("p1api").value=i.p1.api;$("msd").value=mdatum(i.meters.sinds);$("bip").value=i.batterij.ip;$("zip").value=i.zon.ip;prijsVelden(i.prijs);$("zh").value=i.zon.geen?"nee":"ja";$("zaantal").value=i.zon.aantal??"";$("zwp").value=i.zon.wp??"";paneelVelden();$("versie").textContent="Versie "+i.versie;$("bijwerk").textContent="Bijwerken: "+i.bijwerkstatus;toonWek(i.opgehaald||[]);
+async function toonInst(){const i=await api("/api/instellingen");$("p1ip").value=i.p1.ip;$("p1api").value=i.p1.api;$("msd").value=mdatum(i.meters.sinds);$("bip").value=i.batterij.ip;$("zip").value=i.zon.ip;prijsVelden(i.prijs);toonSlijtage(i.slijtage);bewaking=i.bewaking;toonMeters();adres={p1:i.p1.ip,b:i.batterij.ip,z:i.zon.ip};toonStaat();$("zh").value=i.zon.geen?"nee":"ja";$("zaantal").value=i.zon.aantal??"";$("zwp").value=i.zon.wp??"";paneelVelden();$("versie").textContent="Versie "+i.versie;$("bijwerk").textContent="Bijwerken: "+i.bijwerkstatus;toonWek(i.opgehaald||[]);
   $("simt").textContent=i.simulatie?"De app toont nu verzonnen cijfers. Koppel je een meter, dan gaat dit vanzelf uit.":"Staat uit. Verzonnen cijfers worden apart bewaard en komen nooit tussen je echte metingen.";
   $("simk").textContent=i.simulatie?"Simulatie uitzetten":"Simulatie aanzetten";$("simk").onclick=async()=>{$("simk").disabled=true;try{await api("/api/simulatie",{aan:!i.simulatie});await toonInst();klaar()}finally{$("simk").disabled=false}}}
+let bewaking=null,adres={},wijzig={};
+/* Eén regel per bron: gekoppeld of niet. De velden om te koppelen komen pas na Wijzigen, zodat het niet lijkt of er nog iets moet. */
+function staat(k,aan,goed,tekst,kop){const d=$(k+"s");d.hidden=!aan;if(!aan)return;d.style.setProperty("--kleur",goed?"var(--k5)":"var(--warn)");
+  d.querySelector("b").textContent=kop||(goed?"Gekoppeld":"Gekoppeld, maar geeft nu geen antwoord");d.querySelector("small").textContent=tekst}
+function toonStaat(){if(!live)return;const sim=live.simulatie;
+  [["p1",live.p1],["b",live.batterij],["z",live.zon]].forEach(([k,x])=>{const ip=adres[k],dicht=!!ip&&!wijzig[k],goed=!sim&&!!x.data;
+    staat(k,dicht,goed,ip+(sim?"":". Laatste meting: "+geleden(x.ts)+"."+(goed?"":k=="z"?" In het donker is dat normaal.":x.fout?" "+x.fout:"")),sim&&"Gekoppeld, maar de app toont nu verzonnen cijfers");
+    $(k+"f").hidden=dicht;$(k+"a").hidden=!ip})}
+const geleden=ts=>{if(!ts)return"nog geen meting";const s=Math.max(0,live.nu-ts),m=Math.round(s/60);
+  return s<2?"zojuist":s<90?s+" seconden geleden":m<60?m+" minuten geleden":datum(ts,iso(new Date(ts*1000))==iso(new Date())?{hour:"2-digit",minute:"2-digit"}:{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})};
+$("zos").querySelector("button").onclick=()=>{wijzig.zo=true;toonZon()};
+["p1","b","z"].forEach(k=>{const zet=w=>()=>{wijzig[k]=w;$(k+"u").textContent="";toonStaat()};$(k+"s").querySelector("button").onclick=zet(true);$(k+"a").onclick=zet(false)});
+const gekoppeld=async(k,ip)=>{adres[k]=ip;wijzig[k]=false;await ververs();toonStaat()};
+function toonSlijtage(s){const v=x=>x==null?"":x.toLocaleString("nl-NL",{maximumFractionDigits:2,useGrouping:false});$("slp").value=v(s.prijs);$("slc").value=v(s.cycli);slijtTekst(s)}
+const slijtTekst=s=>$("slu").textContent=s.per_kwh?"Slijtage: ongeveer "+nl(s.per_kwh*100,1)+" cent per ontladen kWh, bij een capaciteit van "+nl(s.capaciteit,1)+" kWh.":s.prijs&&!s.capaciteit?"De slijtage verschijnt zodra de batterij haar capaciteit heeft doorgegeven.":"";
+$("slk").onclick=()=>koppel($("slk"),$("slu"),async()=>{const g=(id,punt)=>{const t=$(id).value.replace(/[€\s]/g,"").replace(/\.(?=\d{3}(\D|$))/g,"").replace(",",".");if(t&&!/^\d*\.?\d+$/.test(t))throw new Error("Vul een getal in, bijvoorbeeld 2000.");return t?+t:null};
+  const s=await api("/api/slijtage",{prijs:g("slp"),cycli:g("slc")});laad();return"Opgeslagen. "+slijtTekst(s)});
+/* De laatste meting van elke meter, en wat de app in de gaten houdt. */
+function toonMeters(){
+  $("mw").hidden=!live||live.simulatie||!bewaking;if($("mw").hidden)return;
+  const rij=(a,b)=>{const d=maak("div",null,"feit"),w=maak("b",b);w.style.cssText="font-weight:400;color:var(--ink2)";d.append(maak("span",a),w);return d},dag=t=>new Date(t+"T12:00").toLocaleDateString("nl-NL",t.slice(8)=="01"&&t>iso(new Date()).slice(0,4)+"-12-31"?{month:"long",year:"numeric"}:{day:"numeric",month:"long"}),b=bewaking,s=t=>t===""?"staat aan":"vanaf "+dag(t);
+  $("mwm").replaceChildren(...[["P1-meter",live.p1.via_batterij?null:live.p1],["Batterij",live.batterij],["Zonnepanelen",live.zon],["Stekkers in Homebridge",live.stekkers]].filter(([,x])=>x&&x.ingesteld).map(([n,x])=>rij(n,geleden(x.ts))));
+  $("mww").replaceChildren(rij("Een meter geeft geen nieuwe cijfers","staat aan"),...(b.zon?[rij("Zonnepanelen leveren een hele dag niets","staat aan")]:[]),...(b.nacht_vanaf==null?[]:[rij("Meer verbruik in de nacht dan normaal",s(b.nacht_vanaf)+(b.nacht_vanaf?", na "+b.nachten+" nachten meten":""))]),...(b.zonjaar_vanaf==null?[]:[rij("Zonnepanelen leveren minder dan vorig jaar",s(b.zonjaar_vanaf))]))}
 function toonWek(nas){let l=[];try{l=JSON.parse(localStorage.wek||"[]")}catch(e){}
   const woord={rust:"in rust",wakker:"wakker, de pagina leeft nog",beeld:"beeld getekend",start:"app gestart",nas:"pagina opgehaald bij de NAS"};
   l=l.concat(nas.map(t=>[t*1000,"nas"])).sort((a,b)=>b[0]-a[0]).slice(0,30);
@@ -960,9 +1116,9 @@ $("msk").onclick=()=>koppel($("msk"),$("msu"),async()=>{
   await api("/api/meters",{sinds:naarIso($("msd").value)});return"Opgeslagen."});
 $("p1k").onclick=()=>koppel($("p1k"),$("p1u"),async()=>{
   const b={ip:$("p1ip").value,api:$("p1api").value}, eind=Date.now()+60000;
-  for(;;){try{const r=await api("/api/koppel/p1",b);return"Gekoppeld. De meter geeft nu "+W(r.meting.net_w)+"."}
+  for(;;){try{const r=await api("/api/koppel/p1",b);await gekoppeld("p1",b.ip);return"Gekoppeld. De meter geeft nu "+W(r.meting.net_w)+"."}
     catch(e){if(!e.knop)throw e;if(Date.now()>eind)throw new Error("De knop is niet ingedrukt. Probeer het opnieuw.");$("p1u").textContent="Druk nu op de knop van de P1-meter. Ik wacht een minuut.";await new Promise(r=>setTimeout(r,2000))}}});
-$("bk").onclick=()=>koppel($("bk"),$("bu"),async()=>{const {info:i}=await api("/api/koppel/batterij",{ip:$("bip").value});return"Verbonden met "+(i.model||"de batterij")+(i.bms_versie?", BMS "+i.bms_versie:"")+(i.modules?", "+i.modules+" module(s)":"")+"."});
+$("bk").onclick=()=>koppel($("bk"),$("bu"),async()=>{const {info:i}=await api("/api/koppel/batterij",{ip:$("bip").value});await gekoppeld("b",$("bip").value);return"Verbonden met "+(i.model||"de batterij")+(i.bms_versie?", BMS "+i.bms_versie:"")+(i.modules?", "+i.modules+" module(s)":"")+"."});
 $("pz").onclick=()=>koppel($("pz"),$("pu"),async()=>{
   $("pl").replaceChildren();$("pu").textContent="Ik bekijk de apparaten op je thuisnetwerk. Dit duurt ongeveer een minuut.";
   const r=await api("/api/zoek/p1",{}),a=r.apparaten,rij=(c,el)=>{const t=$("pl").insertRow();c.forEach(x=>{const e=document.createElement(el);e.style.textAlign="left";e.style.whiteSpace="normal";x instanceof Node?e.append(x):e.textContent=x;t.append(e)})};
@@ -996,8 +1152,8 @@ $("zhk").onclick=()=>koppel($("zhk"),$("zhu"),async()=>{
   await api("/api/zon/panelen",{heeft,aantal:g("zaantal"),wp:g("zwp")});await toonInst();return"Opgeslagen."});
 $("zbk").onclick=()=>koppel($("zbk"),$("zbu"),async()=>{
   const b={maand:getal("zm","zme"),jaar:getal("zj","zje")};if(b.maand==null&&b.jaar==null)throw new Error("Vul een getal in, bijvoorbeeld 42,5.");
-  zonov=await api("/api/zon/beginstand",b);toonZon();return"Opgeslagen."});
-$("zk").onclick=()=>koppel($("zk"),$("zu"),async()=>{const {info:i}=await api("/api/koppel/zon",{ip:$("zip").value});return"Verbonden met "+(i.model||"de omvormer")+"."});
+  zonov=await api("/api/zon/beginstand",b);wijzig.zo=false;toonZon();return"Opgeslagen."});
+$("zk").onclick=()=>koppel($("zk"),$("zu"),async()=>{const {info:i}=await api("/api/koppel/zon",{ip:$("zip").value});await gekoppeld("z",$("zip").value);return"Verbonden met "+(i.model||"de omvormer")+"."});
 $("zz").onclick=()=>koppel($("zz"),$("zu"),async()=>{
   $("zl").replaceChildren();$("zu").textContent="Ik doorzoek je thuisnetwerk. Dit duurt meestal minder dan een minuut.";
   const r=await api("/api/zoek/zon",{}),n=r.apparaten.filter(a=>a.herkend).length;
@@ -1007,7 +1163,7 @@ $("zz").onclick=()=>koppel($("zz"),$("zu"),async()=>{
   if(n)return n==1?"Omvormer gevonden. Kies Verbinden.":n+" omvormers gevonden. Kies de juiste.";
   if(r.apparaten.length)return"Een omvormer praat maar met één programma tegelijk. Leest een ander programma hem al uit, zet dat dan uit en probeer het opnieuw.";
   return"Geen omvormer gevonden op "+r.netwerken.join(" en ")+". Staat Modbus TCP aan? Met een schermpje op de omvormer: Communication, LAN Conf, Modbus TCP, poort 502. Zonder schermpje: Site Communication, Modbus TCP, in de installatiepagina van de omvormer. Zoek overdag, en sluit de omvormer het liefst met een netwerkkabel aan."},false);
-function openInst(naar){$("bl").replaceChildren();$("zl").replaceChildren();$("zu").textContent=$("zhu").textContent="";$("pl").replaceChildren();$("pu").textContent="";$("p1u").textContent=$("bu").textContent="";$("zbu").textContent=$("pru").textContent="";toonInst().then(()=>{$("dlg").showModal();if(naar)$(naar).scrollIntoView()})}
+function openInst(naar){wijzig={};toonZon();$("bl").replaceChildren();$("zl").replaceChildren();$("zu").textContent=$("zhu").textContent="";$("pl").replaceChildren();$("pu").textContent="";$("p1u").textContent=$("bu").textContent="";$("zbu").textContent=$("pru").textContent="";toonInst().then(()=>{$("dlg").showModal();if(naar)$(naar).scrollIntoView()})}
 $("open").onclick=()=>openInst();
 $("dicht").onclick=()=>$("dlg").close();
 $("opbr").onclick=()=>{$("odlg").showModal();$("odlg").scrollTop=0};$("odicht").onclick=()=>$("odlg").close();

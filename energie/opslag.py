@@ -5,6 +5,7 @@ stand:    de tellerstanden aan het begin van elk kwartier. Dag-, maand- en
           jaartotalen zijn verschillen tussen tellerstanden, dus ze blijven
           kloppen als de NAS een tijd uit stond.
 """
+import json
 import sqlite3
 import threading
 from datetime import datetime, timedelta
@@ -31,6 +32,9 @@ class Opslag:
             CREATE TABLE IF NOT EXISTS prijs(ts INTEGER PRIMARY KEY, kaal REAL);
             CREATE TABLE IF NOT EXISTS stekker_aan(uur INTEGER, stekker TEXT, seconden REAL, PRIMARY KEY(uur, stekker));
             CREATE TABLE IF NOT EXISTS stekker_meting(ts INTEGER, stekker TEXT, watt REAL, PRIMARY KEY(ts, stekker));
+            CREATE TABLE IF NOT EXISTS huiskant(ts INTEGER PRIMARY KEY, watt REAL);
+            CREATE TABLE IF NOT EXISTS nacht(dag TEXT PRIMARY KEY, gemeten INTEGER);
+            CREATE TABLE IF NOT EXISTS beurt(begin INTEGER PRIMARY KEY, dag TEXT, gegevens TEXT, gekozen TEXT);
         """)
         # Bestanden van vóór versie 1.4.0 hebben deze kolom nog niet.
         if "opwek_kwh" not in [r[1] for r in self.db.execute("PRAGMA table_info(stand)")]:
@@ -179,6 +183,68 @@ class Opslag:
             self.db.execute("DELETE FROM stekker_aan WHERE stekker=?", (stekker,))
             self.db.execute("DELETE FROM stekker_meting WHERE stekker=?", (stekker,))
 
+    def bewaar_huiskant(self, rijen):
+        """rijen: [(begin van de minuut, vermogen van de batterij aan de kant van het huis)]"""
+        with self.slot, self.db:
+            self.db.executemany("INSERT OR REPLACE INTO huiskant VALUES(?,?)", rijen)
+
+    def batterijminuten(self, van):
+        """[(begin van de minuut, net, batterij, zon of None, huiskant of None)] op volgorde."""
+        with self.slot:
+            return self.db.execute("SELECT ts, net_w, batterij_w, zon_w, watt FROM vermogen LEFT JOIN zonvermogen USING(ts) LEFT JOIN huiskant USING(ts) "
+                                   "WHERE ts>=? AND net_w IS NOT NULL AND batterij_w IS NOT NULL ORDER BY ts", (van,)).fetchall()
+
+    def batterij_per_uur(self, van, rust):
+        """{begin van het uur: (minuten gemeten, minuten ontladen, watt ontladen opgeteld, minuten laden, watt laden opgeteld)}"""
+        with self.slot:
+            rijen = self.db.execute("SELECT ts/3600*3600, count(*), sum(batterij_w<=-?), sum(CASE WHEN batterij_w<=-? THEN -batterij_w ELSE 0 END), "
+                                    "sum(batterij_w>=?), sum(CASE WHEN batterij_w>=? THEN batterij_w ELSE 0 END) "
+                                    "FROM vermogen WHERE ts>=? AND batterij_w IS NOT NULL GROUP BY 1", (rust, rust, rust, rust, van)).fetchall()
+        return {r[0]: r[1:] for r in rijen}
+
+    def batterijtellers(self, van, tot):
+        """{begin van het uur: (ontladen, geladen)} in kWh, voor uren met een stand aan het begin en aan het eind."""
+        with self.slot:
+            standen = {ts: (af, op) for ts, af, op in self.db.execute(
+                "SELECT ts, ontladen_kwh, geladen_kwh FROM stand WHERE ts%3600=0 AND ts>=? AND ts<=? AND ontladen_kwh IS NOT NULL AND geladen_kwh IS NOT NULL", (van, tot))}
+        return {ts: (standen[ts + UUR][0] - s[0], standen[ts + UUR][1] - s[1]) for ts, s in standen.items() if ts + UUR in standen}
+
+    def huis_per_minuut(self, van, tot, met_accu):
+        """{begin van de minuut: huisverbruik in watt}. Zonder cijfer van de omvormer, zoals in het donker, telt de zon als nul."""
+        with self.slot:
+            rijen = self.db.execute("SELECT ts, net_w, batterij_w, zon_w FROM vermogen LEFT JOIN zonvermogen USING(ts) "
+                                    "WHERE ts>=? AND ts<? AND net_w IS NOT NULL", (van, tot)).fetchall()
+        return {ts: net - (accu or 0) + (zon or 0) for ts, net, accu, zon in rijen if accu is not None or not met_accu}
+
+    def eerste_minuut(self):
+        with self.slot:
+            return self.db.execute("SELECT min(ts) FROM vermogen").fetchone()[0]
+
+    def nachten(self):
+        """{datum: of er genoeg is gemeten} van de nachten waarin al naar beurten is gezocht."""
+        with self.slot:
+            return {dag: bool(g) for dag, g in self.db.execute("SELECT dag, gemeten FROM nacht")}
+
+    def bewaar_nacht(self, dag, beurten):
+        """beurten: None als er te weinig is gemeten. Wat de gebruiker eerder koos, blijft staan bij de beurt op dezelfde tijd."""
+        with self.slot, self.db:
+            keuzes = [(json.loads(g), gekozen) for g, gekozen in self.db.execute("SELECT gegevens, gekozen FROM beurt WHERE dag=? AND gekozen IS NOT NULL", (dag,))]
+            self.db.execute("DELETE FROM beurt WHERE dag=?", (dag,))
+            for b in beurten or []:
+                gekozen = next((k for oud, k in keuzes if oud["van"] < b["tot"] and b["van"] < oud["tot"]), None)
+                self.db.execute("INSERT OR REPLACE INTO beurt VALUES(?,?,?,?)", (b["van"], dag, json.dumps(b), gekozen))
+            self.db.execute("INSERT OR REPLACE INTO nacht VALUES(?,?)", (dag, int(beurten is not None)))
+
+    def beurten(self):
+        """Alle gevonden beurten, de oudste eerst, met "gekozen": de ids die de gebruiker koos, of None."""
+        with self.slot:
+            rijen = self.db.execute("SELECT gegevens, gekozen FROM beurt ORDER BY begin").fetchall()
+        return [dict(json.loads(g), gekozen=None if k is None else json.loads(k)) for g, k in rijen]
+
+    def kies_beurt(self, begin, gekozen):
+        with self.slot, self.db:
+            return self.db.execute("UPDATE beurt SET gekozen=? WHERE begin=?", (json.dumps(gekozen), begin)).rowcount > 0
+
     def huis_vanaf(self, geen_zon=False):
         """Vanaf wanneer het volledige huisverbruik bekend is; None zolang er zonnepanelen zijn die niet zijn gekoppeld."""
         with self.slot:
@@ -193,6 +259,35 @@ class Opslag:
         with self.slot:
             rij = self.db.execute("SELECT opwek_kwh FROM stand WHERE opwek_kwh IS NOT NULL ORDER BY ts DESC LIMIT 1").fetchone()
         return rij and rij[0]
+
+    def laatste_zonmeting(self):
+        with self.slot:
+            return self.db.execute("SELECT max(ts) FROM stand WHERE opwek_kwh IS NOT NULL").fetchone()[0]
+
+    def zon_vanaf(self):
+        with self.slot:
+            return self.db.execute("SELECT min(ts) FROM stand WHERE opwek_kwh IS NOT NULL").fetchone()[0]
+
+    def opwek_tussen(self, van, tot):
+        """(aantal kwartieren met een antwoord van de omvormer, wat de teller in die tijd opliep)"""
+        with self.slot:
+            return self.db.execute("SELECT count(*), max(opwek_kwh)-min(opwek_kwh) FROM stand WHERE opwek_kwh IS NOT NULL AND ts>=? AND ts<?", (van, tot)).fetchone()
+
+    def gemeten(self, van, tot):
+        """Zijn de netmeters in minstens driekwart van deze tijd ook echt uitgelezen?"""
+        with self.slot:
+            n = self.db.execute("SELECT count(*) FROM stand WHERE afname_kwh IS NOT NULL AND ts>=? AND ts<?", (van, tot)).fetchone()[0]
+        return n >= 0.75 * (tot - van) / KWARTIER
+
+    def per_kwartier(self, van, tot, laatste):
+        """[(ts, afname, teruglevering, opwek, geladen, ontladen)] van de kwartieren waarin alles is gemeten."""
+        randen = list(range(van, tot, KWARTIER)) + [tot]
+        tellers = ("afname_kwh", "levering_kwh", "opwek_kwh", "geladen_kwh", "ontladen_kwh")
+        with self.slot:
+            accu = self.db.execute("SELECT 1 FROM stand WHERE geladen_kwh IS NOT NULL LIMIT 1").fetchone() is not None
+        nodig = tellers if accu else tellers[:3]
+        return [(ts,) + tuple(w[t] or 0.0 for t in tellers) for ts, w in zip(randen, self._tel(randen, KWARTIER, laatste, tellers)[0])
+                if all(w[t] is not None for t in nodig)]
 
     def eerste_meterstand(self):
         """Tijd van de eerste echte meterstand, of None als er geen P1-meter is gekoppeld."""

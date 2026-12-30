@@ -8,6 +8,7 @@ import socket
 import struct
 
 TIMEOUT = 5
+HUISKANT = (39248, 39134)  # vermogen van de omvormer op fase R en in totaal, in watt
 
 WERKMODUS = {1: "Eigen verbruik", 2: "Voorrang teruglevering", 3: "Back-up", 4: "Pieken afvlakken",
              5: "Energiecentrale", 6: "Geforceerd laden", 7: "Geforceerd ontladen"}
@@ -107,8 +108,25 @@ def lees_identiteit(ip, poort=502):
         return info
 
 
-def lees(ip, poort=502):
-    """Lees de actuele waarden. 'vermogen_ruw' heeft nog het teken van de batterij zelf."""
+def proef_huiskant(ip, poort, watt):
+    """Het register met het vermogen aan de kant van het huis, of None. Niet elk model vult het; het moet lijken op het celvermogen.
+
+    Elk register krijgt een eigen verbinding, want sommige apparaten zwijgen bij een onbekend register.
+    """
+    for adres in HUISKANT:
+        try:
+            with Verbinding(ip, poort) as v:
+                if 0.7 * abs(watt) <= abs(_s32(v.lees(adres, 2), 0)) <= 1.3 * abs(watt):
+                    return adres
+        except BatterijFout:
+            pass
+    return None
+
+
+def lees(ip, poort=502, huiskant=None):
+    """Lees de actuele waarden. 'vermogen_ruw' heeft nog het teken van de batterij zelf.
+
+    huiskant: register uit proef_huiskant. Het vermogen daar komt zonder teken in 'huiskant_ruw', of False als dat mislukt."""
     with Verbinding(ip, poort) as v:
         # Verplicht: zonder deze blokken is er niets zinnigs te tonen.
         w = v.lees(39225, 14)
@@ -126,6 +144,11 @@ def lees(ip, poort=502):
                 uit.update(blok(v))
             except RegisterFout:
                 pass
+        if huiskant:
+            try:  # als laatste, dan gaat er bij een fout niets anders verloren
+                uit["huiskant_ruw"] = abs(_s32(v.lees(huiskant, 2), 0))
+            except BatterijFout:
+                uit["huiskant_ruw"] = False
         return uit
 
 
